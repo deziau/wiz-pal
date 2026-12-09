@@ -1,0 +1,111 @@
+#include-once
+; Pet Dance Pal run-logic helpers. No game or GUI access: only arrays, maps, strings and a stoppable Sleep.
+
+Global $g_bStopRequested = False ; set by Q, the Stop button, or tests
+
+; Sleep that ends early when a stop is requested. Returns False if the run should stop.
+Func _PD_Wait($iMs)
+	Local $t = TimerInit()
+	While TimerDiff($t) < $iMs
+		If $g_bStopRequested Then Return False
+		Sleep(50)
+	WEnd
+	Return Not $g_bStopRequested
+EndFunc
+
+Func _PD_NextIndex($iCurrent, $iCount)
+	If $iCurrent + 1 >= $iCount Then Return 0
+	Return $iCurrent + 1
+EndFunc
+
+; Indexes of the True entries, e.g. [F,T,F,T,F] -> [1,3]. Returns an empty array when none.
+Func _PD_PickedIndexes($aBools)
+	Local $aOut[0]
+	For $i = 0 To UBound($aBools) - 1
+		If $aBools[$i] Then
+			ReDim $aOut[UBound($aOut) + 1]
+			$aOut[UBound($aOut) - 1] = $i
+		EndIf
+	Next
+	Return $aOut
+EndFunc
+
+; "missing" | "size" (client area not 800x600) | "moved" (not at 0,0) | "ready"
+Func _PD_ClassifyGame($bExists, $aPos, $aClient)
+	If Not $bExists Or Not IsArray($aPos) Then Return "missing"
+	If Not IsArray($aClient) Then Return "missing"
+	If $aClient[0] <> 800 Or $aClient[1] <> 600 Then Return "size"
+	If $aPos[0] <> 0 Or $aPos[1] <> 0 Then Return "moved"
+	Return "ready"
+EndFunc
+
+Func _PD_NewTally()
+	Local $m[]
+	$m.Done = 0
+	$m.Failed = 0
+	$m.Stopped = 0
+	$m.FailStreak = 0
+	Return $m
+EndFunc
+
+; Records a game outcome ("done" | "failed" | "stopped"). Returns True when 3 games have failed in a row.
+Func _PD_TallyAdd(ByRef $mTally, $sOutcome)
+	Switch $sOutcome
+		Case "done"
+			$mTally.Done += 1
+			$mTally.FailStreak = 0
+		Case "failed"
+			$mTally.Failed += 1
+			$mTally.FailStreak += 1
+		Case "stopped"
+			$mTally.Stopped += 1
+	EndSwitch
+	Return $mTally.FailStreak >= 3
+EndFunc
+
+Func _PD_TallySummary($mTally, $iRequested)
+	Local $iPlayed = $mTally.Done + $mTally.Failed + $mTally.Stopped
+	Local $s = $iPlayed & " of " & $iRequested & " games: " & $mTally.Done & " done, " & $mTally.Failed & " failed"
+	If $mTally.Stopped > 0 Then $s &= ", stopped"
+	Return $s
+EndFunc
+
+; Keeps the last $iMax lines of a CRLF-separated text.
+Func _PD_TrimLines($sText, $iMax)
+	Local $a = StringSplit($sText, @CRLF, 1 + 2)
+	If UBound($a) <= $iMax Then Return $sText
+	Local $s = ""
+	For $i = UBound($a) - $iMax To UBound($a) - 1
+		$s &= ($s = "" ? "" : @CRLF) & $a[$i]
+	Next
+	Return $s
+EndFunc
+
+; Moves a window of size $iW x $iH so it lies fully inside $aArea = [left, top, right, bottom].
+Func _PD_ClampToArea($iX, $iY, $iW, $iH, $aArea)
+	Local $a[2] = [$iX, $iY]
+	If $a[0] + $iW > $aArea[2] Then $a[0] = $aArea[2] - $iW
+	If $a[1] + $iH > $aArea[3] Then $a[1] = $aArea[3] - $iH
+	If $a[0] < $aArea[0] Then $a[0] = $aArea[0]
+	If $a[1] < $aArea[1] Then $a[1] = $aArea[1]
+	Return $a
+EndFunc
+
+; Right of the game window (8 px gap, same top), clamped into the work area.
+Func _PD_PanelSpot($aGamePos, $iW, $iH, $aArea)
+	Return _PD_ClampToArea($aGamePos[0] + $aGamePos[2] + 8, $aGamePos[1], $iW, $iH, $aArea)
+EndFunc
+
+Func _PD_ArrowGlyph($sDir)
+	Switch $sDir
+		Case "Left"
+			Return ChrW(0x2190)
+		Case "Up"
+			Return ChrW(0x2191)
+		Case "Right"
+			Return ChrW(0x2192)
+		Case "Down"
+			Return ChrW(0x2193)
+	EndSwitch
+	Return "?"
+EndFunc
