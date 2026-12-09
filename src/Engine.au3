@@ -217,7 +217,7 @@ Func _PD_ReadArrows($iRound, $iExpected, ByRef $aArrows)
 	While Not _PD_SequenceDone(UBound($aRead), $iExpected, TimerDiff($t))
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
-		If Not WinActive($g_hGame) Then ; pixels of a covered game can't be trusted, and arrows shown now are missed
+		If Not _PD_GameInFront() Then ; pixels of a covered game can't be trusted, and arrows shown now are missed
 			Local $p = _PD_PauseUntilBack($iRound)
 			If $p <> "ok" Then Return $p
 			Return "paused"
@@ -368,7 +368,7 @@ Func _PD_GameInput($sKind, $vArg, $iRound = 0)
 	While 1
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
-		If WinActive($g_hGame) Then ExitLoop
+		If _PD_GameInFront() Then ExitLoop
 		Local $p = _PD_PauseUntilBack($iRound)
 		If $p <> "ok" Then Return $p
 		If $iRound > 0 Then Return "paused"
@@ -386,14 +386,27 @@ Func _PD_PauseUntilBack($iRound)
 	_PD_PanelFloorPaused($g_iShowGame, $g_iShowTotal)
 	_PD_PanelSetGameStatus("notfront")
 	_PD_Log("Paused: game not in front" & ($iRound > 0 ? " (round " & $iRound & ")" : "") & "; in front: " & _PD_FrontProgram())
+	Local $tPaused = TimerInit()
 	While Not WinActive($g_hGame)
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
 		Sleep(100)
 	WEnd
 	_PD_PanelSetGameStatus("ready")
-	_PD_Log("Game back in front, carrying on.")
+	_PD_Log("Game back in front after " & Round(TimerDiff($tPaused) / 1000, 1) & " s, carrying on.")
 	Return "ok"
+EndFunc
+
+; True when the game is the active window. Seen in game: explorer.exe (taskbar/shell) can take focus for a
+; moment and give it back without the player doing anything, so allow up to 0.4 s for that before pausing.
+; Safe: nothing is sent while this waits, and every key and click checks again first.
+Func _PD_GameInFront()
+	Local $t = TimerInit()
+	While Not WinActive($g_hGame)
+		If TimerDiff($t) > 400 Or $g_bStopRequested Or Not WinExists($g_hGame) Then Return False
+		Sleep(10)
+	WEnd
+	Return True
 EndFunc
 
 ; The program whose window is in front, e.g. "chrome.exe" - only the program name, never the window title,
