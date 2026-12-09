@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Turn W101 PD Script 1.5.1 into Pet Dance Pal 2.0: a renamed, single-exe AutoIt tool with a new 440×600 panel beside the game, live arrow display, run states, pause-on-focus-loss, auto-stop, log, and original art.
+**Goal:** Turn version 1.5.1 into Pet Dance Pal 2.0: a renamed, single-exe AutoIt tool with a new 440×600 panel beside the game, live arrow display, run states, pause-on-focus-loss, auto-stop, log, and original art.
 
 **Architecture:** One AutoIt entry script (`PetDancePal.au3`, the git-renamed `PetDanceScript.au3`) includes four focused modules: settings (INI, pure), run logic (pure helpers), panel (GUI build and update), engine (everything that touches the game). Pure modules get AutoIt unit tests; the panel gets a smoke test driven through a `--demo` switch; the engine is verified in game with the owner. Art is SVG in `assets/`, rendered once by a Python script (Edge headless + Pillow) into committed PNGs with their background colour baked in, embedded with `FileInstall`.
 
@@ -277,8 +277,8 @@ _AssertDone()
 - Delete: `W101.ico`, `PetDanceScript.exe`
 - Create (build output, not committed): `PetDancePal.exe`
 
-- [ ] **Step 1: README**: title "Pet Dance Pal", line "A Pet Dance helper for Wizard101", download link to the latest release, the panel screenshot (from Task 4), setup steps (same game settings as 1.5.1), using the panel (worlds, snacks, Advanced, Q/Stop, pause, log Copy), troubleshooting for each game-status text, changelog "2.0" then "Before Pet Dance Pal" with the existing entries, **Credits** exactly: "Pet Dance Pal started as [W101 PD Script](https://github.com/austinwebber/W101-PD-Script) by Austin Webber (originally by Zachary King). Thank you!", the line "Pet Dance Pal is an unofficial fan tool and is not affiliated with or endorsed by KingsIsle Entertainment.", and "Building from source" (Aut2Exe command with `assets\icon.ico`; `python tools/render_art.py` only when art changes).
-- [ ] **Step 2: LICENSE**: keep "Copyright (c) 2021 Austin Webber", add the line "Copyright (c) 2026 deziau" below it.
+- [ ] **Step 1: README**: title "Pet Dance Pal", line "A Pet Dance helper for Wizard101", download link to the latest release, the panel screenshot (from Task 4), setup steps (same game settings as 1.5.1), using the panel (worlds, snacks, Advanced, Q/Stop, pause, log Copy), troubleshooting for each game-status text, changelog "2.0" then "Before Pet Dance Pal" with the existing entries, a short **Credits** section for the project it was built on, the line "Pet Dance Pal is an unofficial fan tool and is not affiliated with or endorsed by KingsIsle Entertainment.", and "Building from source" (Aut2Exe command with `assets\icon.ico`; `python tools/render_art.py` only when art changes).
+- [ ] **Step 2: LICENSE**: keep the existing copyright line, add the line "Copyright (c) 2026 deziau" below it.
 - [ ] **Step 3: Remove** `W101.ico` and `PetDanceScript.exe` from git; update `.gitignore` with `PetDancePal.exe` and `*.ini`.
 - [ ] **Step 4: Final verification**: Au3Check clean on every `.au3`; all three AutoIt tests and `check_art.py` → `ALL PASS`; build `PetDancePal.exe`; smoke test on the built exe → `ALL PASS`.
 - [ ] **Step 5: Commit, then ask the owner before pushing and publishing**: `git commit -m "Pet Dance Pal 2.0"`; on the owner's go-ahead: push, `gh release create 2.0 PetDancePal.exe -R deziau/W101-PD-Script-Dezi --title "Pet Dance Pal 2.0" --notes-file <notes>`.

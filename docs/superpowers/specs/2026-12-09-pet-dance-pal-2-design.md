@@ -1,10 +1,10 @@
 # Pet Dance Pal 2.0: design
 
-Status: draft for owner approval. Mockup: [2026-12-09-pet-dance-pal-2-mockup.html](2026-12-09-pet-dance-pal-2-mockup.html) (open in a browser; three windows at real size: ready, mid-run, paused).
+Status: approved. **Renamed 2026-12-10 to "Wiz Pal"** (owner's choice, as hatch/timer/talent tools join): files `WizPal.au3` / `WizPal.exe` / `WizPal.ini`, window "Wiz Pal 2.0"; settings migrate from `PetDancePal.ini`, then `PetDanceScript.ini`. The rest of this document keeps the old name. Mockup: [2026-12-09-pet-dance-pal-2-mockup.html](2026-12-09-pet-dance-pal-2-mockup.html) (open in a browser; three windows at real size: ready, mid-run, paused).
 
 ## Intent
 
-The owner (deziau) is taking over a five-year-old AutoIt tool, "W101 PD Script" (MIT, Austin Webber; originally Zachary King), that plays the Wizard101 Pet Dance minigame. They want it to become **their own tool**: a new name, a modern panel and original art, while crediting the original author. They also want the reliability problems found in the 1.5 reviews (Claude, Codex, Antigravity) fixed in the same release.
+The owner (deziau) is rebuilding their five-year-old AutoIt tool (version 1.5.1, MIT) that plays the Wizard101 Pet Dance minigame. They want it to become **their own tool**: a new name, a modern panel and original art, while crediting the original author. They also want the reliability problems found in the 1.5 reviews (Claude, Codex, Antigravity) fixed in the same release.
 
 Who it's for: the owner first, then anyone downloading it from the owner's GitHub releases.
 
@@ -14,7 +14,7 @@ Who it's for: the owner first, then anyone downloading it from the owner's GitHu
 2. Replace the 242×230 grey form and the popup progress bar with one modern panel (440×600) that sits beside the game and stays visible during a run.
 3. Show what the tool is doing: the arrows it read and is playing, the run state, results so far, and a log.
 4. Make runs safer: never type into the wrong window, never hang silently, stop after repeated failures.
-5. Credit the original author in the README; keep the MIT notice.
+5. Credit the project it was built on in the README; keep the MIT notice in LICENSE.
 
 ## Non-goals (for 2.0)
 
@@ -37,7 +37,7 @@ Who it's for: the owner first, then anyone downloading it from the owner's GitHu
 - Input is `Send`/`MouseClick` to the active window, so the game must be in front for every action.
 - Fonts: Segoe UI for all UI text, Consolas for the log (both on every Windows PC). No custom fonts.
 - Must fit beside an 800×600 game on a 1366×768 screen: panel is **440×600 outer size**.
-- MIT licence: keep `Copyright (c) 2021 Austin Webber`; add the owner's line for new work.
+- MIT licence: keep the existing copyright line in LICENSE (the licence requires it); add the owner's line for new work.
 
 ## Approaches considered
 
@@ -96,7 +96,7 @@ New in 2.0:
 
 1. **The panel stays responsive.** The GUI runs in OnEvent mode. Start sets a flag, and the run loop runs from the main loop (not inside the button handler), so Stop clicks and redraws are handled during its 50 ms waits. The panel is updated from the run loop at each state change, arrow read and arrow played.
 2. **Pause when the game isn't in front.** Before every key press and click, check that the game window is active. If not: state Paused, abandon the current round's sequence, log it. When the game is active again, wait for a recognisable point to carry on: the next round's arrows starting, or the results screen. If neither appears within the normal timeouts, the game counts as failed with reason "interrupted" (and the "never click blind" rule below decides whether the run continues). Stop and Q work while paused.
-   *Still open after the 2026-12-09 session (no round went wrong, so it couldn't be observed):* whether the game ends straight after a missed or wrong sequence or carries on to the next round. This rule works either way (it accepts whichever comes first), so the build doesn't wait on the answer. The answer only changes the paused banner's wording ("carry on from the next round" vs "this game is lost; carrying on with the next one") and whether a game resumed at its results screen counts as done or failed (default: failed, snack still fed if the snack screen appears).
+   *Answered in game 2026-12-10:* a missed round does NOT end the game: it keeps showing sequences (and may repeat a round), and ends with "Try harder! Your pet has not improved" after more mistakes. So after a pause the engine reads each sequence until the game goes quiet (count unknown) and plays on until a results screen shows; a game with a pause counts as failed ("interrupted").
 3. **Count each arrow once.** After reading an arrow, wait until its detection pixel no longer matches before accepting the next one, with a time limit of about 1.5 s on that wait. This assumes there is a visible gap between two identical arrows in a row; that must be confirmed in game. If there is no gap, keep today's timing approach for that case and note it in the code.
 4. **Wait for screens instead of guessing.** Before clicking Next, a snack slot, Feed and Exit, wait (with a time limit) for a pixel that only appears on that screen. These pixel signatures are not known yet; they will be captured with the owner in game using a small throwaway helper (sit on each screen, press a key, it records the colours under the button positions). Load wait stays as the extra delay after Exit while the world loads.
    *Fallback (Claude's call):* if a screen has no pixel that reliably tells it apart, that step keeps 1.5.1's fixed delay. 2.0 ships either way; each step's method is noted in the code.
@@ -108,8 +108,8 @@ New in 2.0:
 ## Rename, credit and licence
 
 - Source becomes `PetDancePal.au3` (git rename, history kept); exe `PetDancePal.exe`; the old exe is removed from the repo, since releases carry it.
-- README retitled "Pet Dance Pal", with a description line "a Pet Dance helper for Wizard101" so it can be found, and a **Credits** section: "Pet Dance Pal started as [W101 PD Script](https://github.com/austinwebber/W101-PD-Script) by Austin Webber (originally by Zachary King). Thank you!" Old changelog entries stay under a "Before Pet Dance Pal" heading.
-- LICENSE: keep "Copyright (c) 2021 Austin Webber", add "Copyright (c) 2026 deziau".
+- README retitled "Pet Dance Pal", with a description line "a Pet Dance helper for Wizard101" so it can be found, and a short **Credits** section for the project it was built on (the only place it is named, besides the licence notice). Old changelog entries stay under an "Earlier versions" heading.
+- LICENSE: keep the existing copyright line, add "Copyright (c) 2026 deziau".
 - Unofficial-tool line in the README: not affiliated with or endorsed by KingsIsle Entertainment.
 
 ## Art

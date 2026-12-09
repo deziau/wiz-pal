@@ -1,5 +1,5 @@
 #include-once
-; Pet Dance Pal panel: builds the 440x600 window and exposes update functions. Never touches the game.
+; Wiz Pal panel: builds the 440x600 window and exposes update functions. Never touches the game.
 ; Control creation order is a contract with tests/smoke_panel.au3: Edit1 Games, Edit2 Load wait, Edit3 Tolerance, Edit4 log.
 #include <GUIConstantsEx.au3>
 #include <StaticConstants.au3>
@@ -13,7 +13,7 @@
 #include "Settings.au3"
 #include "ArtFiles.au3"
 
-Global Const $PD_TITLE = "Pet Dance Pal 2.0"
+Global Const $PD_TITLE = "Wiz Pal 2.0"
 Global Const $PD_WORLD_IDS[5] = ["wc", "kt", "mb", "ms", "ds"]
 Global Const $PD_WORLD_NAMES[5] = ["Wizard City", "Krokotopia", "Marleybone", "MooShu", "Dragonspyre"]
 Global Const $PD_C_TEAL = 0x0F3B3A, $PD_C_GOLD = 0xF5B83D, $PD_C_SEA = 0x7FD1C3, $PD_C_PANEL = 0xF7FAF8
@@ -21,7 +21,7 @@ Global Const $PD_C_MUTED = 0x4D6166, $PD_C_BORDER = 0xC9D6D2, $PD_C_PAUSED = 0x5
 Global Const $PD_C_LOGBG = 0x132C2B, $PD_C_LOGTEXT = 0xA9CFC7, $PD_C_BAR = 0x164D4B, $PD_C_BAR_PAUSED = 0x6E5C1C
 Global Const $PD_STM_SETIMAGE = 0x0172, $PD_STM_GETIMAGE = 0x0173
 
-Global $g_hGUI = 0, $g_sArtDir = @TempDir & "\PetDancePal"
+Global $g_hGUI = 0, $g_sArtDir = @TempDir & "\WizPal"
 Global $g_iCW = 424, $g_iCH = 561
 Global $g_idLogo, $g_idTitle, $g_idVer, $g_idDot, $g_idStatus, $g_idSnap
 Global $g_idFloorBg, $g_idFloorText, $g_idTally, $g_aidTiles[7], $g_idChip, $g_idBarBg, $g_idBar, $g_idBanner
@@ -67,8 +67,8 @@ Func _PD_BuildPanel()
 
 	; header
 	$g_idLogo = GUICtrlCreatePic("", 14, 8, 30, 30)
-	$g_idTitle = _PD_Label("Pet Dance Pal", 52, 9, 130, 26, $PD_C_TEAL, $PD_C_PANEL, 13, 700)
-	$g_idVer = _PD_Label("2.0", 178, 18, 30, 16, 0x6B7D81, $PD_C_PANEL, 8)
+	$g_idTitle = _PD_Label("Wiz Pal", 52, 9, 80, 26, $PD_C_TEAL, $PD_C_PANEL, 13, 700)
+	$g_idVer = _PD_Label("2.0", 124, 18, 30, 16, 0x6B7D81, $PD_C_PANEL, 8)
 	$g_idDot = _PD_Label("", $W - 182, 17, 8, 8, -1, 0x3AA76D)
 	$g_idStatus = _PD_Label("", $W - 170, 12, 156, 18, 0x2F4A4E, $PD_C_PANEL, 8.5)
 	$g_idSnap = _PD_Label("Snap game", $W - 90, 30, 76, 16, $PD_C_TEAL, 0xFFFFFF, 8, 400, BitOR($SS_CENTER, $SS_NOTIFY))
@@ -435,7 +435,7 @@ Func _PD_PanelFloorPaused($iGame, $iTotal)
 		EndIf
 	Next
 	_PD_RepaintTiles()
-	GUICtrlSetData($g_idBanner, "Paused in game " & $iGame & " of " & $iTotal & ". Click the game window to carry on from the next round.")
+	GUICtrlSetData($g_idBanner, "Paused in game " & $iGame & " of " & $iTotal & ". Click the game window to carry on (the missed round counts as a mistake).")
 	GUICtrlSetState($g_idBanner, $GUI_SHOW)
 EndFunc
 

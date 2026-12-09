@@ -21,6 +21,10 @@ Func _PD_LoadScreenSignatures()
 	_PD_AddScreen("results", 633, 490, 0x9A897F, 20)
 	_PD_AddScreen("snacks", 618, 592, 0x666666, 20) ; snack picker: Feed button greyed out until a snack is picked
 	_PD_AddScreen("world", 180, 590, 0xB07AF8, 20) ; back in the world: purple interface element bottom-left
+	; captured 2026-12-10: the "Try harder! Your pet has not improved" results screen - grey star outlines
+	_PD_AddScreen("fail", 284, 478, 0x9898A0, 20)
+	_PD_AddScreen("fail", 408, 476, 0x948F95, 20)
+	_PD_AddScreen("fail", 512, 478, 0x9B989D, 20)
 EndFunc
 
 Func _PD_AddScreen($sName, $iX, $iY, $iColour, $iTol)
@@ -33,15 +37,26 @@ Func _PD_AddScreen($sName, $iX, $iY, $iColour, $iTol)
 	$g_aScreens[$n][4] = $iTol
 EndFunc
 
+; $sName may list alternatives, "a|b": true when any of them has a signature.
 Func _PD_HasScreen($sName)
-	For $i = 0 To UBound($g_aScreens) - 1
-		If $g_aScreens[$i][0] = $sName Then Return True
+	For $sOne In StringSplit($sName, "|", 2)
+		For $i = 0 To UBound($g_aScreens) - 1
+			If $g_aScreens[$i][0] = $sOne Then Return True
+		Next
 	Next
 	Return False
 EndFunc
 
 ; True when every signature pixel of the screen matches right now. False when it doesn't or has no rows.
+; $sName may list alternatives, "a|b": true when any of them is showing.
 Func _PD_ScreenSeen($sName)
+	For $sOne In StringSplit($sName, "|", 2)
+		If _PD_OneScreenSeen($sOne) Then Return True
+	Next
+	Return False
+EndFunc
+
+Func _PD_OneScreenSeen($sName)
 	Local $bAny = False
 	For $i = 0 To UBound($g_aScreens) - 1
 		If $g_aScreens[$i][0] <> $sName Then ContinueLoop
@@ -56,9 +71,9 @@ EndFunc
 ; What each signature pixel of a screen shows right now, e.g. "618,592 wanted 666666 saw 6A5411; ...".
 ; Logged when a screen check times out so a pasted log shows why.
 Func _PD_ScreenReport($sName)
-	Local $s = ""
+	Local $s = "", $sNames = "|" & $sName & "|"
 	For $i = 0 To UBound($g_aScreens) - 1
-		If $g_aScreens[$i][0] <> $sName Then ContinueLoop
+		If Not StringInStr($sNames, "|" & $g_aScreens[$i][0] & "|") Then ContinueLoop
 		Local $iSeen = PixelGetColor($g_aGamePos[0] + $g_aScreens[$i][1], $g_aGamePos[1] + $g_aScreens[$i][2])
 		$s &= ($s = "" ? "" : "; ") & $g_aScreens[$i][1] & "," & $g_aScreens[$i][2] & " wanted " & Hex($g_aScreens[$i][3], 6) & " saw " & Hex($iSeen, 6)
 	Next

@@ -1,5 +1,5 @@
 #include-once
-; Pet Dance Pal run-logic helpers. No game or GUI access: only arrays, maps, strings and a stoppable Sleep.
+; Wiz Pal run-logic helpers. No game or GUI access: only arrays, maps, strings and a stoppable Sleep.
 
 Global Const $PD_GAME_WINDOW = "[CLASS:Wizard Graphical Client]"
 Global $g_bStopRequested = False ; set by Q, the Stop button, or tests
@@ -65,9 +65,11 @@ Func _PD_TallyAdd(ByRef $mTally, $sOutcome)
 EndFunc
 
 ; Records a game's outcome and decides what the run does next.
-; $sOutcome: "done" | "interrupted" (paused mid-game but the game flow finished) | "failed" | "stopped".
+; $sOutcome: "done" | "interrupted" (paused mid-game but the game flow finished) | "failed" | "stopped"
+;   | "blocked" (the game is in a known state but something keeps it from starting, e.g. a window in the way).
 ; $bKnownScreen: the engine recognises the screen it's on and knows the safe way back to the spiral.
-; Returns "continue" | "autostop" (3 failures in a row) | "blind-stop" (failed on an unknown screen) | "stop".
+; Returns "continue" | "autostop" (3 failures in a row) | "blind-stop" (failed on an unknown screen)
+;   | "blocked-stop" (the next game would fail the same way) | "stop".
 Func _PD_AfterGame(ByRef $mTally, $sOutcome, $bKnownScreen)
 	Switch $sOutcome
 		Case "stopped"
@@ -77,9 +79,21 @@ Func _PD_AfterGame(ByRef $mTally, $sOutcome, $bKnownScreen)
 			_PD_TallyAdd($mTally, "done")
 			Return "continue"
 	EndSwitch
-	If _PD_TallyAdd($mTally, "failed") Then Return "autostop"
+	Local $bThird = _PD_TallyAdd($mTally, "failed")
+	If $sOutcome = "blocked" Then Return "blocked-stop"
+	If $bThird Then Return "autostop"
 	If $sOutcome = "failed" And Not $bKnownScreen Then Return "blind-stop"
 	Return "continue"
+EndFunc
+
+; Is the arrow sequence being read finished? $iExpected > 0: normal play, round r shows r+2 arrows.
+; $iExpected = 0: after a mistake the game may repeat a round (seen in game), so the count is unknown:
+; finished once at least one arrow was read and none came for 1.5 s (in game: < 0.6 s between arrows,
+; ~5 s between sequences), or at 7 arrows, the longest sequence.
+Func _PD_SequenceDone($iCount, $iExpected, $iQuietMs)
+	If $iExpected > 0 Then Return $iCount >= $iExpected
+	If $iCount >= 7 Then Return True
+	Return $iCount > 0 And $iQuietMs >= 1500
 EndFunc
 
 Func _PD_TallySummary($mTally, $iRequested)

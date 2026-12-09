@@ -1,5 +1,5 @@
 #include-once
-; Pet Dance Pal game engine: everything that touches the game window.
+; Wiz Pal game engine (Pet Dance): everything that touches the game window.
 ; Pixel offsets, colours, click points and timings are unchanged from 1.5.1, relative to the game window's
 ; outer top-left with the window at (0,0) and an 800x600 client area.
 #include <AutoItConstants.au3>
@@ -76,9 +76,16 @@ Func _PD_RunGames($m, ByRef $mTally)
 		If StringLeft($sOutcome, 7) = "failed:" Then
 			$sReason = StringTrimLeft($sOutcome, 7)
 			$sOutcome = "failed"
+		ElseIf StringLeft($sOutcome, 8) = "blocked:" Then
+			$sReason = StringTrimLeft($sOutcome, 8)
+			$sOutcome = "blocked"
 		ElseIf $sOutcome = "interrupted" Then
 			$sReason = "interrupted"
+		ElseIf $sOutcome = "lost" Then
+			$sReason = "the pet didn't improve"
 		EndIf
+		; seen in game: a game being closed shows black while it shuts down, so a failure may really be a close
+		If ($sOutcome = "failed" Or $sOutcome = "blocked") And WinWaitClose($g_hGame, "", 2) Then Return "Wizard101 was closed"
 		Switch $sOutcome
 			Case "done"
 				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": done" & $sSnackNote)
@@ -97,6 +104,8 @@ Func _PD_RunGames($m, ByRef $mTally)
 				Return "3 games failed in a row (" & $sReason & ")"
 			Case "blind-stop"
 				Return $sReason & "; stopped so it doesn't click on a screen it doesn't recognise"
+			Case "blocked-stop"
+				Return $sReason
 		EndSwitch
 		$g_mShowTally = $mTally
 		$iW = _PD_NextIndex($iW, UBound($aW))
@@ -105,7 +114,8 @@ Func _PD_RunGames($m, ByRef $mTally)
 	Return ""
 EndFunc
 
-; One game. Returns "done" | "interrupted" | "stopped" | "closed" | "failed:<reason>".
+; One game. Returns "done" | "interrupted" | "lost" (game flow finished on "Try harder!") | "stopped" | "closed"
+;   | "failed:<reason>" | "blocked:<reason>".
 Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	Local $aNone[0], $aArrows[0], $bInterrupted = False, $r
 	Local $aLoc = [$PD_LOCATION_X[$iWorld], 490], $aPlay = [627, 588], $aNext = [620, 588], $aExit = [184, 588]
@@ -119,9 +129,14 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	If $r <> "ok" Then Return $r
 	If Not _PD_Wait(1590) Then Return "stopped" ; page turn animation
 
-	For $iRound = 1 To $PD_ROUNDS
-		Local $n = $iRound + 2
-		Local $sRead = _PD_ReadArrows($iRound, $n, $aArrows, $bInterrupted)
+	; Normal play: round r shows r+2 arrows. After a mistake (a pause mid-round) the game carries on but may
+	; repeat a round (seen in game), so from then on each sequence is read until the game goes quiet, and the
+	; game is played until its results screen shows (it ends with "Try harder!" after more mistakes).
+	Local $iRound = 0, $iMaxRounds = $PD_ROUNDS
+	While $iRound < $iMaxRounds
+		$iRound += 1
+		Local $iExpected = $bInterrupted ? 0 : $iRound + 2
+		Local $sRead = _PD_ReadArrows($iRound, $iExpected, $aArrows)
 		Switch $sRead
 			Case "stopped", "closed"
 				Return $sRead
@@ -131,9 +146,10 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 				ExitLoop
 			Case "paused"
 				$bInterrupted = True
+				$iMaxRounds = 12
 				ContinueLoop
 		EndSwitch
-		Local $sGlyphs = ""
+		Local $n = UBound($aArrows), $sGlyphs = ""
 		For $k = 0 To $n - 1
 			$sGlyphs &= " " & _PD_ArrowGlyph($aArrows[$k])
 		Next
@@ -144,23 +160,27 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 		For $k = 0 To $n - 1
 			_PD_Show("Playing round " & $iRound, $aArrows, $k, $iRound)
 			$r = _PD_GameInput("key", _PD_ArrowKey($aArrows[$k]), $iRound)
-			If $r = "paused" Then
-				$bInterrupted = True ; round abandoned; carry on from the next round's arrows
-				ExitLoop
-			EndIf
+			If $r = "paused" Then ExitLoop ; this round is missed; the game carries on
 			If $r <> "ok" Then Return $r
 			If Not _PD_Wait(250) Then Return "stopped"
 		Next
-		If $r = "ok" Then _PD_Show("Playing round " & $iRound, $aArrows, $n, $iRound) ; whole round played
-	Next
+		If $r = "paused" Then
+			$bInterrupted = True
+			$iMaxRounds = 12
+			ContinueLoop
+		EndIf
+		_PD_Show("Playing round " & $iRound, $aArrows, $n, $iRound) ; whole round played
+	WEnd
 
 	_PD_Show("Waiting for results", $aArrows, UBound($aArrows), $PD_ROUNDS)
-	Switch _PD_AwaitScreen("results", 10000, 2500)
+	Local $bLost = False
+	Switch _PD_AwaitScreen("results|fail", 10000, 2500)
 		Case "stopped"
 			Return "stopped"
 		Case "timeout"
 			Return "failed:results screen didn't appear"
 		Case "seen"
+			$bLost = _PD_ScreenSeen("fail") ; "Try harder! Your pet has not improved"
 			If Not _PD_Wait(400) Then Return "stopped" ; the results panel fades in
 	EndSwitch
 	$r = _PD_GameInput("click", $aNext)
@@ -192,24 +212,27 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 				Return "failed:didn't get back to the dance spiral"
 		EndSwitch
 	EndIf
-	Return $bInterrupted ? "interrupted" : "done"
+	If $bInterrupted Then Return "interrupted"
+	If $bLost Then Return "lost"
+	Return "done"
 EndFunc
 
-; Reads $n arrows into $aArrows. Returns "ok" | "timeout" | "stopped" | "closed" | "paused" | "results".
-Func _PD_ReadArrows($iRound, $n, ByRef $aArrows, $bInterrupted)
+; Reads one sequence into $aArrows: $iExpected arrows, or (0) until the game goes quiet - see _PD_SequenceDone.
+; Returns "ok" | "timeout" | "stopped" | "closed" | "paused" | "results".
+Func _PD_ReadArrows($iRound, $iExpected, ByRef $aArrows)
 	Local $aRead[0], $t = TimerInit()
 	$aArrows = $aRead
 	_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
-	While UBound($aRead) < $n
+	While Not _PD_SequenceDone(UBound($aRead), $iExpected, TimerDiff($t))
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
-		If Not WinActive($g_hGame) Then ; pixels of a covered game can't be trusted, and arrows shown now are missed
+		If Not _PD_GameInFront() Then ; pixels of a covered game can't be trusted, and arrows shown now are missed
 			Local $p = _PD_PauseUntilBack($iRound)
 			If $p <> "ok" Then Return $p
 			Return "paused"
 		EndIf
 		If TimerDiff($t) > $PD_MOVE_TIMEOUT Then Return "timeout"
-		If $bInterrupted And _PD_ScreenSeen("results") Then Return "results"
+		If _PD_ScreenSeen("results|fail") Then Return "results" ; the game ended: its text must never be read as arrows
 		Local $sDir = _PD_ArrowNow()
 		If $sDir <> "" Then
 			ReDim $aRead[UBound($aRead) + 1]
@@ -218,7 +241,14 @@ Func _PD_ReadArrows($iRound, $n, ByRef $aArrows, $bInterrupted)
 			_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
 			$t = TimerInit()
 			If $PD_ARROW_GAP_WAIT Then
-				If Not _PD_WaitArrowGone($sDir) Then Return "stopped"
+				Switch _PD_WaitArrowGone($sDir)
+					Case "stopped"
+						Return "stopped"
+					Case "stuck" ; not a dance arrow (they flash for 0.1-0.2 s): e.g. the yellow text of a results screen
+						ReDim $aRead[UBound($aRead) - 1]
+						$aArrows = $aRead
+						Return "results"
+				EndSwitch
 			ElseIf Not _PD_Wait(200) Then
 				Return "stopped"
 			EndIf
@@ -231,7 +261,8 @@ EndFunc
 
 ; Presses X and waits for the world picker. Seen in game: X pressed just after arriving back on the spiral
 ; can be ignored, so while the game still shows the world, press X again (up to 3 tries, 1 s apart).
-; Returns "ok" | "stopped" | "closed" | "paused" | "failed:<reason>".
+; Returns "ok" | "stopped" | "closed" | "paused" | "failed:<reason>" | "blocked:<reason>" (still in the world
+; after 3 tries: something is in the way, e.g. the new-talents window when a pet grows up - seen in game).
 Func _PD_OpenDanceMenu()
 	For $iTry = 1 To 3
 		Local $r = _PD_GameInput("key", "x")
@@ -251,6 +282,7 @@ Func _PD_OpenDanceMenu()
 		If Not _PD_Wait(1000) Then Return "stopped"
 	Next
 	_PD_Log("Screen check 'location': " & _PD_ScreenReport("location"))
+	If _PD_ScreenSeen("world") Then Return "blocked:the dance menu didn't open - a window may be in the way (did your pet just grow up?). Close it and press Start again"
 	Return "failed:the dance menu didn't open"
 EndFunc
 
@@ -291,17 +323,19 @@ Func _PD_ArrowNow()
 	Return ""
 EndFunc
 
-; Waits (up to 1.5 s) for the arrow's indicator pixel to go away, so one arrow is never counted twice.
+; Waits for the arrow's indicator pixel to go dark, so one arrow is never counted twice.
+; Returns "gone" | "stopped" | "stuck" (still lit after 1.5 s: a real arrow flashes for 0.1-0.2 s, so this is
+; something else on screen, e.g. a results screen's yellow text).
 Func _PD_WaitArrowGone($sDir)
 	Local $x = $g_aGamePos[0], $y = $g_aGamePos[1], $t = TimerInit()
 	Local $bUpDown = ($sDir = "Up" Or $sDir = "Down")
 	While TimerDiff($t) < 1500
-		If $g_bStopRequested Then Return False
-		If $bUpDown And Not _PD_PixelIs($x + 404, $y + 547, 0xCAC375) Then Return True
-		If Not $bUpDown And Not _PD_PixelIs($x + 393, $y + 562, 0xCBBE33) Then Return True
+		If $g_bStopRequested Then Return "stopped"
+		If $bUpDown And Not _PD_PixelIs($x + 404, $y + 547, 0xCAC375) Then Return "gone"
+		If Not $bUpDown And Not _PD_PixelIs($x + 393, $y + 562, 0xCBBE33) Then Return "gone"
 		Sleep(10)
 	WEnd
-	Return True
+	Return "stuck"
 EndFunc
 
 ; A button under the cursor lights up and changes the pixels a screen check reads (seen in game: the cursor
@@ -343,7 +377,7 @@ Func _PD_GameInput($sKind, $vArg, $iRound = 0)
 	While 1
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
-		If WinActive($g_hGame) Then ExitLoop
+		If _PD_GameInFront() Then ExitLoop
 		Local $p = _PD_PauseUntilBack($iRound)
 		If $p <> "ok" Then Return $p
 		If $iRound > 0 Then Return "paused"
@@ -360,15 +394,41 @@ EndFunc
 Func _PD_PauseUntilBack($iRound)
 	_PD_PanelFloorPaused($g_iShowGame, $g_iShowTotal)
 	_PD_PanelSetGameStatus("notfront")
-	_PD_Log("Paused: game not in front" & ($iRound > 0 ? " (round " & $iRound & ")" : ""))
+	_PD_Log("Paused: game not in front" & ($iRound > 0 ? " (round " & $iRound & ")" : "") & "; in front: " & _PD_FrontProgram())
+	Local $tPaused = TimerInit()
 	While Not WinActive($g_hGame)
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
 		Sleep(100)
 	WEnd
 	_PD_PanelSetGameStatus("ready")
-	_PD_Log("Game back in front, carrying on.")
+	_PD_Log("Game back in front after " & Round(TimerDiff($tPaused) / 1000, 1) & " s, carrying on.")
 	Return "ok"
+EndFunc
+
+; True when the game is the active window. Seen in game: explorer.exe (taskbar/shell) can take focus for a
+; moment and give it back without the player doing anything, so allow up to 0.4 s for that before pausing.
+; Safe: nothing is sent while this waits, and every key and click checks again first.
+Func _PD_GameInFront()
+	Local $t = TimerInit()
+	While Not WinActive($g_hGame)
+		If TimerDiff($t) > 400 Or $g_bStopRequested Or Not WinExists($g_hGame) Then Return False
+		Sleep(10)
+	WEnd
+	Return True
+EndFunc
+
+; The program whose window is in front, e.g. "chrome.exe" - only the program name, never the window title,
+; so a pasted log can't leak browser tabs or email subjects. Used to find what takes focus from the game.
+Func _PD_FrontProgram()
+	Local $iPid = WinGetProcess("[ACTIVE]")
+	If $iPid = -1 Or $iPid = 0 Then Return "nothing"
+	If $iPid = @AutoItPID Then Return "Wiz Pal"
+	Local $aList = ProcessList()
+	For $i = 1 To $aList[0][0]
+		If $aList[$i][1] = $iPid Then Return $aList[$i][0]
+	Next
+	Return "process " & $iPid
 EndFunc
 
 Func _PD_Show($sChip, $aArrows, $iPlaying, $iRound)

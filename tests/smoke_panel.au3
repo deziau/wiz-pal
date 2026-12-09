@@ -1,27 +1,28 @@
-; Smoke test for the built PetDancePal.exe, driven through --demo. Never presses Start while the game is open
+; Smoke test for the built WizPal.exe, driven through --demo. Never presses Start while the game is open
 ; (the demo never touches the game, but a real run would), and works on a temp copy so real settings are untouched.
 ; Control order contract with src/Panel.au3: Edit1 = Games, Edit2 = Load wait, Edit3 = Tolerance, Edit4 = log.
 #include "Assert.au3"
 #include <WinAPI.au3>
 #include <WindowsConstants.au3>
 
-; Pet Dance Pal allows one copy at a time: if one is already open, the test's copy would exit and the test
+; Wiz Pal allows one copy at a time: if one is already open, the test's copy would exit and the test
 ; would end up checking the wrong window.
-If ProcessExists("PetDancePal.exe") Then
-	ConsoleWrite("FAIL Pet Dance Pal is already running - close it and run the smoke test again" & @CRLF)
+If ProcessExists("WizPal.exe") Then
+	ConsoleWrite("FAIL Wiz Pal is already running - close it and run the smoke test again" & @CRLF)
 	Exit 1
 EndIf
 Local $sRoot = StringLeft(@ScriptDir, StringInStr(@ScriptDir, "\", 0, -1) - 1)
 Local $sDir = @TempDir & "\pdp_smoke"
 DirRemove($sDir, 1)
 DirCreate($sDir)
-FileCopy($sRoot & "\PetDancePal.exe", $sDir & "\PetDancePal.exe")
-_Assert(FileExists($sDir & "\PetDancePal.exe"), "exe copied")
-; 1.5.x settings with Games=7 and no world picked: must be migrated
-FileWrite($sDir & "\PetDanceScript.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF)
+FileCopy($sRoot & "\WizPal.exe", $sDir & "\WizPal.exe")
+_Assert(FileExists($sDir & "\WizPal.exe"), "exe copied")
+; Pet Dance Pal settings (Games=7, no world picked) must be carried over in preference to the older 1.5 file
+FileWrite($sDir & "\PetDancePal.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF)
+FileWrite($sDir & "\PetDanceScript.ini", "[Settings]" & @CRLF & "Games=3" & @CRLF) ; older file: PetDancePal.ini wins
 
-Local $iPid = Run('"' & $sDir & '\PetDancePal.exe" --demo', $sDir)
-Local $h = WinWait("Pet Dance Pal 2.0", "", 10)
+Local $iPid = Run('"' & $sDir & '\WizPal.exe" --demo', $sDir)
+Local $h = WinWait("Wiz Pal 2.0", "", 10)
 _Assert($h <> 0, "panel opened")
 If $h = 0 Then _AssertDone()
 Sleep(500)
@@ -39,7 +40,7 @@ _Assert(ControlGetText($h, "", "Edit2") = "3200", "load wait digits only")
 ControlClick($h, "", "[CLASS:Static; TEXT:Start dancing]")
 Sleep(600)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Pick at least one world to dance in."), "no world -> message")
-_Assert(FileExists($sDir & "\PetDancePal.ini"), "settings saved on Start")
+_Assert(FileExists($sDir & "\WizPal.ini"), "settings saved on Start")
 
 ; Restore defaults
 ControlClick($h, "", "[CLASS:Static; TEXT:Restore defaults]")
@@ -89,8 +90,8 @@ _Assert(StringInStr(ClipGet(), "Finished"), "copy log")
 ; close
 WinClose($h)
 _Assert(ProcessWaitClose($iPid, 5) = 1, "exits on close")
-_Assert(Not FileExists(@TempDir & "\PetDancePal"), "temp art removed")
-_Assert(IniRead($sDir & "\PetDancePal.ini", "LastRun", "Summary", "") <> "", "last run saved")
+_Assert(Not FileExists(@TempDir & "\WizPal"), "temp art removed")
+_Assert(IniRead($sDir & "\WizPal.ini", "LastRun", "Summary", "") <> "", "last run saved")
 DirRemove($sDir, 1)
 _AssertDone()
 

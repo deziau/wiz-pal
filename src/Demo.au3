@@ -1,5 +1,5 @@
 #include-once
-; Fake run for `PetDancePal.exe --demo`: drives the panel through reading, playing, a pause and the end of a run.
+; Fake run for `WizPal.exe --demo`: drives the panel through reading, playing, a pause and the end of a run.
 ; Never sends input and never touches any other window. Used by tests/smoke_panel.au3 and for screenshots.
 #include "RunLogic.au3"
 #include "Panel.au3"
