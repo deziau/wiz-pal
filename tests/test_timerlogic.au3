@@ -1,0 +1,51 @@
+#include "Assert.au3"
+#include "..\src\TimerLogic.au3"
+
+_Assert(_TMR_ParseDuration("16d0h0m") = 1382400, "16d0h0m")
+_Assert(_TMR_ParseDuration("4d0h0m") = 345600, "4d0h0m")
+_Assert(_TMR_ParseDuration("1260m") = 75600, "1260m")
+_Assert(_TMR_ParseDuration("5s") = 5, "5s")
+_Assert(_TMR_ParseDuration("0s") = 0, "0s")
+_Assert(_TMR_ParseDuration("") = -1, "empty duration")
+_Assert(_TMR_ParseDuration("abc") = -1, "junk duration")
+
+Local $iNow = _TMR_FromDate("2026/12/10 12:00:00") ; a Thursday
+_Assert(_TMR_EnergyFull($iNow, 13, 85, 600) = $iNow + 43200, "energy 13 of 85")
+_Assert(_TMR_EnergyFull($iNow, 85, 85, 600) = $iNow, "energy already full")
+
+_Assert(_TMR_LearnMax(0, 85, 1200, 85) = 85, "learn max stable")
+_Assert(_TMR_LearnMax(0, 85, 1199, 85) = -1, "learn max too soon")
+_Assert(_TMR_LearnMax(0, 80, 1500, 82) = -1, "learn max still rising")
+
+_Assert(_TMR_CheckTick(1800, 3, 600) = 600, "tick consistent")
+_Assert(_TMR_CheckTick(1800, 6, 600) = 300, "tick learned from gain")
+_Assert(_TMR_CheckTick(1800, 1, 600) = -1, "tick unclear")
+
+_Assert(_TMR_Wording($iNow, $iNow + 230) = "4 min", "wording minutes round up")
+_Assert(_TMR_Wording($iNow, $iNow + 6 * 3600 + 40 * 60) = "18:40", "wording same day")
+_Assert(_TMR_Wording($iNow, _TMR_FromDate("2026/12/12 09:00:00")) = "Sat 09:00", "wording other day")
+_Assert(_TMR_Wording($iNow, $iNow - 5) = "ready", "wording ready")
+
+Local $a[3][4] = [["egg", "Late", $iNow + 900, 1], ["energy", "Energy", $iNow + 100, 0], ["plant", "Rose", $iNow + 500, 0]]
+Local $s = _TMR_Sort($a)
+_Assert($s[0][1] = "Energy" And $s[1][1] = "Rose" And $s[2][1] = "Late", "sort earliest first")
+
+Local $sDir = @TempDir & "\wp_test_timers"
+DirRemove($sDir, 1)
+DirCreate($sDir)
+Local $sIni = $sDir & "\t.ini"
+_TMR_Save($sIni, $a)
+Local $r = _TMR_Load($sIni)
+_Assert(UBound($r) = 3 And UBound($r, 2) = 4, "load shape")
+_Assert($r[0][0] = "egg" And $r[0][1] = "Late" And $r[0][2] = $iNow + 900 And $r[0][3] = 1, "load row 1")
+_Assert($r[1][0] = "energy" And $r[2][1] = "Rose" And $r[2][2] = $iNow + 500, "load rows 2-3")
+
+Local $m = _TMR_Load($sDir & "\missing.ini")
+_Assert(UBound($m) = 0 And UBound($m, 2) = 4, "missing ini gives empty array")
+
+IniWrite($sIni, "Timers", "4", "egg|x|abc|0")
+$r = _TMR_Load($sIni)
+_Assert(UBound($r) = 3, "bad row skipped")
+
+DirRemove($sDir, 1)
+_AssertDone()
