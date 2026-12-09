@@ -5,20 +5,52 @@ W101 PD Script
 Video Demo:
 [![Demo](https://img.youtube.com/vi/dE4vvuA5ByY/maxresdefault.jpg)](https://youtu.be/dE4vvuA5ByY)
 
-Instructions (non-Steam version):  
- 1. Open the game and login. 
+## Download
+
+Get the latest `PetDanceScript.exe` from the [Releases page](https://github.com/deziau/W101-PD-Script-Dezi/releases/latest).
+
+## Instructions (non-Steam version)
+
+ 1. Open the game and login.
  2. Set your in-game settings to match as described below:
- 
+
     Resolution: 800x600  
     UI Size: HUGE  
     Texture Detail: HIGH  
     Hardware Cursor: ON  
     Brightness: MAX  
-    Particles: MAX
+    Particles: MAX  
     Shadows: ON  
     Classic Mode: ON
 
- 3. Go to the Pet Dance game, wait on the spiral located on the ground in front of the game, and make sure menu is closed.  
- 4. Run the executable file.
- 5. Enter amount of games, what snacks to use, and the time (in miliseconds) for the macro to wait before starting the loop again.
- 6. If it ends up failing a few times, adjust color tolerance to 15 through the GUI.
+ 3. Go to the Pet Dance game, wait on the spiral located on the ground in front of the game, and make sure menu is closed.
+ 4. Run `PetDanceScript.exe`.
+ 5. Pick the locations and snacks, enter the amount of games, and set the Lag-o-meter (milliseconds to wait for loading after each game; raise it on a slow PC or connection).
+ 6. Press **Start**. Press **q** at any time to stop the run and return to the panel.
+ 7. If it fails a few times in a row, raise Color Tolerance through the panel (15 is the default; you can type a custom value).
+
+Your choices are saved to `PetDanceScript.ini` next to the exe, so they are already filled in next time.
+
+## Troubleshooting
+
+- **"Wizard101 is not running"**: open and log in to the game before pressing Start.
+- **"No dance moves seen for 15 seconds"**: the script couldn't see the arrows. Check the game settings above match exactly, that no menu is open, then try a higher Color Tolerance.
+
+## Changelog
+
+**1.5**
+- Settings are remembered between launches.
+- `q` stops the run and returns to the panel instead of closing the app, and only works while a run is going.
+- Fixed a stray extra keypress at the end of rounds 3–6.
+- The run stops with a message instead of hanging when no arrows are detected.
+- A message is shown instead of a crash when the game isn't running.
+
+**1.4** and earlier: see the [original project](https://github.com/austinwebber/W101-PD-Script/releases).
+
+## Building from source
+
+Install [AutoIt v3](https://www.autoitscript.com/site/autoit/downloads/), then:
+
+```
+Aut2exe_x64.exe /in PetDanceScript.au3 /out PetDanceScript.exe /icon W101.ico /x64
+```
