@@ -8,6 +8,7 @@
 #include <GDIPlus.au3>
 #include <WinAPI.au3>
 #include <SendMessage.au3>
+#include <WinAPISys.au3>
 #include "RunLogic.au3"
 #include "Settings.au3"
 #include "ArtFiles.au3"
@@ -35,6 +36,20 @@ Global $g_sLogText = "", $g_sGameStatus = "missing"
 Global $g_asTileImg[7], $g_asWorldImg[5], $g_aLastArrows[0], $g_iLastPlaying = -1
 Global $g_mImages[]
 Global $g_bStartRequested = False, $g_bSnapRequested = False, $g_bQuitRequested = False
+Global $g_bUserMoved = False ; the user dragged the panel: keep their position instead of docking beside the game
+
+Func _PD_WorkArea()
+	Local $t = _WinAPI_GetWorkArea()
+	Local $a[4] = [DllStructGetData($t, "Left"), DllStructGetData($t, "Top"), DllStructGetData($t, "Right"), DllStructGetData($t, "Bottom")]
+	Return $a
+EndFunc
+
+; Docks the panel to the right of the game unless the user placed it themselves.
+Func _PD_PanelDock($aGamePos)
+	If $g_bUserMoved Or Not IsArray($aGamePos) Then Return
+	Local $aXY = _PD_PanelSpot($aGamePos, 440, 600, _PD_WorkArea())
+	WinMove($g_hGUI, "", $aXY[0], $aXY[1])
+EndFunc
 
 Func _PD_BuildPanel()
 	_PD_InstallArt($g_sArtDir)

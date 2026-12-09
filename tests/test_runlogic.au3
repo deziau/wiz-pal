@@ -53,6 +53,16 @@ _Assert($c2[0] = 100 And $c2[1] = 128, "bottom overflow clamped")
 _Assert(_PD_ArrowGlyph("Left") = ChrW(0x2190) And _PD_ArrowGlyph("Up") = ChrW(0x2191), "glyph left/up")
 _Assert(_PD_ArrowGlyph("Right") = ChrW(0x2192) And _PD_ArrowGlyph("Down") = ChrW(0x2193), "glyph right/down")
 
+; what happens after each game
+Local $ta = _PD_NewTally()
+_Assert(_PD_AfterGame($ta, "done", False) = "continue" And $ta.Done = 1, "done -> continue")
+_Assert(_PD_AfterGame($ta, "interrupted", False) = "continue" And $ta.Failed = 1, "interrupted but flow finished -> continue, counts failed")
+_Assert(_PD_AfterGame($ta, "failed", False) = "blind-stop", "failed on unknown screen -> stop, never click blind")
+_Assert(_PD_AfterGame($ta, "failed", True) = "autostop", "third failure in a row -> auto-stop")
+Local $tb = _PD_NewTally()
+_Assert(_PD_AfterGame($tb, "failed", True) = "continue", "failed but screen recognised -> continue")
+_Assert(_PD_AfterGame($tb, "stopped", True) = "stop" And $tb.Stopped = 1, "stopped -> stop")
+
 ; stoppable wait
 $g_bStopRequested = False
 Local $hT = TimerInit()

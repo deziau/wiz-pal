@@ -1,12 +1,307 @@
 #include-once
-; Pet Dance Pal game engine. Placeholder until Task 5 ports the 1.5.1 game logic onto the new panel.
+; Pet Dance Pal game engine: everything that touches the game window.
+; Pixel offsets, colours, click points and timings are unchanged from 1.5.1, relative to the game window's
+; outer top-left with the window at (0,0) and an 800x600 client area.
+#include <AutoItConstants.au3>
 #include "RunLogic.au3"
+#include "Screens.au3"
+#include "Panel.au3"
 
+Global Const $PD_ARROW_GAP_WAIT = False ; True once confirmed in game that two identical arrows in a row have a visible gap
+Global Const $PD_LOCATION_X[5] = [174, 287, 402, 516, 631] ; world buttons, y 490
+Global Const $PD_SNACK_X[5] = [175, 288, 406, 516, 634] ; snack slots, y 480
+Global Const $PD_MOVE_TIMEOUT = 15000 ; no arrow seen for this long = the game isn't running the dance
+Global Const $PD_ROUNDS = 5 ; rounds of 3, 4, 5, 6 and 7 arrows
+
+Global $g_hGame = 0, $g_iTol = 15
+Global $g_iShowGame = 1, $g_iShowTotal = 1, $g_sShowWorld = "", $g_mShowTally = _PD_NewTally()
+
+; Plays the games. Returns a map: Tally, Ending ("finished" | "stopped" | "error"), Reason.
 Func _PD_Run($mSettings)
-	#forceref $mSettings
+	Local $mTally = _PD_NewTally()
+	Local $sReason = _PD_RunGames($mSettings, $mTally)
 	Local $mRes[]
-	$mRes.Tally = _PD_NewTally()
-	$mRes.Ending = "error"
-	$mRes.Reason = "the game engine isn't built into this preview yet"
+	$mRes.Tally = $mTally
+	$mRes.Reason = $sReason
+	If $sReason = "" Then
+		$mRes.Ending = "finished"
+	ElseIf $sReason = "stopped" Then
+		$mRes.Ending = "stopped"
+	Else
+		$mRes.Ending = "error"
+	EndIf
 	Return $mRes
+EndFunc
+
+; "" when every game ran, "stopped" when the user stopped, otherwise why the run ended.
+Func _PD_RunGames($m, ByRef $mTally)
+	Local $aW = _PD_PickedIndexes($m.Worlds), $aS = _PD_PickedIndexes($m.Snacks), $iW = 0, $iS = 0, $aNone[0]
+	$g_iTol = $m.Tolerance
+	$g_iShowTotal = $m.Games
+	$g_iShowGame = 1
+	$g_sShowWorld = $PD_WORLD_NAMES[$aW[0]]
+	$g_mShowTally = $mTally
+	_PD_Show("Starting", $aNone, -1, 0)
+
+	$g_hGame = WinGetHandle($PD_GAME_WINDOW)
+	If @error Then Return "Wizard101 isn't running"
+	If BitAND(WinGetState($g_hGame), $WIN_STATE_MINIMIZED) Then WinSetState($g_hGame, "", @SW_RESTORE)
+	WinActivate($g_hGame)
+	If Not WinWaitActive($g_hGame, "", 5) Then Return "couldn't bring Wizard101 to the front"
+	WinMove($g_hGame, "", 0, 0)
+	Local $aPos = WinGetPos($g_hGame)
+	If @error Or Not IsArray($aPos) Then Return "Wizard101 was closed"
+	$g_aGamePos = $aPos
+	Local $sKind = _PD_ClassifyGame(True, $aPos, WinGetClientSize($g_hGame))
+	_PD_PanelSetGameStatus($sKind)
+	If $sKind = "size" Then Return "the game window isn't 800" & ChrW(0xD7) & "600"
+	_PD_PanelDock($aPos)
+
+	For $g = 1 To $m.Games
+		If $g_bStopRequested Then Return "stopped"
+		If Not WinExists($g_hGame) Then Return "Wizard101 was closed"
+		Local $iWorld = $aW[$iW], $iSnack = UBound($aS) ? $aS[$iS] : -1
+		$g_iShowGame = $g
+		$g_sShowWorld = $PD_WORLD_NAMES[$iWorld]
+		$g_mShowTally = $mTally
+		_PD_PanelSetCurrent($iWorld, $iSnack)
+		_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": dancing" & ChrW(0x2026))
+
+		Local $bFed = False
+		Local $sOutcome = _PD_PlayGame($m, $iWorld, $iSnack, $bFed)
+		If $sOutcome = "closed" Then Return "Wizard101 was closed"
+		Local $sReason = ""
+		If StringLeft($sOutcome, 7) = "failed:" Then
+			$sReason = StringTrimLeft($sOutcome, 7)
+			$sOutcome = "failed"
+		ElseIf $sOutcome = "interrupted" Then
+			$sReason = "interrupted"
+		EndIf
+		Local $sFed = $bFed ? ", fed snack " & ($iSnack + 1) : ""
+		Switch $sOutcome
+			Case "done"
+				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": done" & $sFed)
+			Case "stopped"
+				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": stopped")
+			Case Else
+				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": failed (" & $sReason & ")" & $sFed)
+		EndSwitch
+		; No screen signatures are known before the in-game capture session, so after a real failure the
+		; engine can't tell which screen it is on: it stops rather than click where Next, Feed and Play overlap.
+		Switch _PD_AfterGame($mTally, $sOutcome, _PD_ScreenSeen("world"))
+			Case "stop"
+				Return "stopped"
+			Case "autostop"
+				Return "3 games failed in a row (" & $sReason & ")"
+			Case "blind-stop"
+				Return $sReason & "; stopped so it doesn't click on a screen it doesn't recognise"
+		EndSwitch
+		$g_mShowTally = $mTally
+		$iW = _PD_NextIndex($iW, UBound($aW))
+		If UBound($aS) Then $iS = _PD_NextIndex($iS, UBound($aS))
+	Next
+	Return ""
+EndFunc
+
+; One game. Returns "done" | "interrupted" | "stopped" | "closed" | "failed:<reason>".
+Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
+	Local $aNone[0], $aArrows[0], $bInterrupted = False, $r
+	Local $aLoc = [$PD_LOCATION_X[$iWorld], 490], $aPlay = [627, 588], $aNext = [620, 588], $aExit = [184, 588]
+
+	_PD_Show("Opening the dance", $aNone, -1, 0)
+	$r = _PD_GameInput("key", "x")
+	If $r <> "ok" Then Return $r
+	If Not _PD_Wait(300) Then Return "stopped"
+	$r = _PD_GameInput("click", $aLoc)
+	If $r <> "ok" Then Return $r
+	$r = _PD_GameInput("click", $aPlay)
+	If $r <> "ok" Then Return $r
+	If Not _PD_Wait(1590) Then Return "stopped" ; page turn animation
+
+	For $iRound = 1 To $PD_ROUNDS
+		Local $n = $iRound + 2
+		Local $sRead = _PD_ReadArrows($iRound, $n, $aArrows, $bInterrupted)
+		Switch $sRead
+			Case "stopped", "closed"
+				Return $sRead
+			Case "timeout"
+				Return $bInterrupted ? "failed:interrupted" : "failed:no arrows seen"
+			Case "results"
+				ExitLoop
+			Case "paused"
+				$bInterrupted = True
+				ContinueLoop
+		EndSwitch
+		Local $sGlyphs = ""
+		For $k = 0 To $n - 1
+			$sGlyphs &= " " & _PD_ArrowGlyph($aArrows[$k])
+		Next
+		_PD_Log("Round " & $iRound & " read:" & $sGlyphs, True)
+
+		_PD_Show("Playing round " & $iRound, $aArrows, 0, $iRound)
+		If Not _PD_Wait(500) Then Return "stopped"
+		For $k = 0 To $n - 1
+			_PD_Show("Playing round " & $iRound, $aArrows, $k, $iRound)
+			$r = _PD_GameInput("key", _PD_ArrowKey($aArrows[$k]), $iRound)
+			If $r = "paused" Then
+				$bInterrupted = True ; round abandoned; carry on from the next round's arrows
+				ExitLoop
+			EndIf
+			If $r <> "ok" Then Return $r
+			If Not _PD_Wait(250) Then Return "stopped"
+		Next
+		If $r = "ok" Then _PD_Show("Playing round " & $iRound, $aArrows, $n, $iRound) ; whole round played
+	Next
+
+	_PD_Show("Waiting for results", $aArrows, UBound($aArrows), $PD_ROUNDS)
+	Switch _PD_WaitScreen("results", 10000, 2500)
+		Case "stopped"
+			Return "stopped"
+		Case "timeout"
+			Return "failed:results screen didn't appear"
+	EndSwitch
+	$r = _PD_GameInput("click", $aNext)
+	If $r <> "ok" Then Return $r
+	If Not _PD_Wait(100) Then Return "stopped"
+	If $iSnack >= 0 Then
+		_PD_Show("Feeding snack", $aArrows, UBound($aArrows), $PD_ROUNDS)
+		Switch _PD_WaitScreen("snacks", 5000, 0)
+			Case "stopped"
+				Return "stopped"
+			Case "timeout"
+				Return "failed:snack screen didn't appear"
+		EndSwitch
+		Local $aSnack = [$PD_SNACK_X[$iSnack], 480]
+		$r = _PD_GameInput("click", $aSnack)
+		If $r <> "ok" Then Return $r
+		$r = _PD_GameInput("click", $aNext) ; Feed sits where Next was
+		If $r <> "ok" Then Return $r
+		$bFed = True
+	EndIf
+	_PD_Show("Leaving", $aArrows, UBound($aArrows), $PD_ROUNDS)
+	$r = _PD_GameInput("click", $aExit)
+	If $r <> "ok" Then Return $r
+	_PD_Show("Loading", $aArrows, UBound($aArrows), $PD_ROUNDS)
+	If Not _PD_Wait($m.LagTimer) Then Return "stopped"
+	If _PD_HasScreen("world") Then
+		Switch _PD_WaitScreen("world", 20000, 0)
+			Case "stopped"
+				Return "stopped"
+			Case "timeout"
+				Return "failed:didn't get back to the dance spiral"
+		EndSwitch
+	EndIf
+	Return $bInterrupted ? "interrupted" : "done"
+EndFunc
+
+; Reads $n arrows into $aArrows. Returns "ok" | "timeout" | "stopped" | "closed" | "paused" | "results".
+Func _PD_ReadArrows($iRound, $n, ByRef $aArrows, $bInterrupted)
+	Local $aRead[0], $t = TimerInit()
+	$aArrows = $aRead
+	_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
+	While UBound($aRead) < $n
+		If $g_bStopRequested Then Return "stopped"
+		If Not WinExists($g_hGame) Then Return "closed"
+		If Not WinActive($g_hGame) Then ; pixels of a covered game can't be trusted, and arrows shown now are missed
+			Local $p = _PD_PauseUntilBack($iRound)
+			If $p <> "ok" Then Return $p
+			Return "paused"
+		EndIf
+		If TimerDiff($t) > $PD_MOVE_TIMEOUT Then Return "timeout"
+		If $bInterrupted And _PD_ScreenSeen("results") Then Return "results"
+		Local $sDir = _PD_ArrowNow()
+		If $sDir <> "" Then
+			ReDim $aRead[UBound($aRead) + 1]
+			$aRead[UBound($aRead) - 1] = $sDir
+			$aArrows = $aRead
+			_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
+			$t = TimerInit()
+			If $PD_ARROW_GAP_WAIT Then
+				If Not _PD_WaitArrowGone($sDir) Then Return "stopped"
+			ElseIf Not _PD_Wait(200) Then
+				Return "stopped"
+			EndIf
+			ContinueLoop
+		EndIf
+		Sleep(10)
+	WEnd
+	Return "ok"
+EndFunc
+
+; The arrow being shown right now, read from 1.5.1's indicator pixels: "Up" | "Down" | "Left" | "Right" | "".
+Func _PD_ArrowNow()
+	Local $x = $g_aGamePos[0], $y = $g_aGamePos[1]
+	If _PD_PixelIs($x + 404, $y + 547, 0xCAC375) Then Return _PD_PixelIs($x + 404, $y + 580, 0x877710) ? "Up" : "Down"
+	If _PD_PixelIs($x + 393, $y + 562, 0xCBBE33) Then Return _PD_PixelIs($x + 425, $y + 560, 0xC2B71C) ? "Left" : "Right"
+	Return ""
+EndFunc
+
+; Waits (up to 1.5 s) for the arrow's indicator pixel to go away, so one arrow is never counted twice.
+Func _PD_WaitArrowGone($sDir)
+	Local $x = $g_aGamePos[0], $y = $g_aGamePos[1], $t = TimerInit()
+	Local $bUpDown = ($sDir = "Up" Or $sDir = "Down")
+	While TimerDiff($t) < 1500
+		If $g_bStopRequested Then Return False
+		If $bUpDown And Not _PD_PixelIs($x + 404, $y + 547, 0xCAC375) Then Return True
+		If Not $bUpDown And Not _PD_PixelIs($x + 393, $y + 562, 0xCBBE33) Then Return True
+		Sleep(10)
+	WEnd
+	Return True
+EndFunc
+
+Func _PD_PixelIs($x, $y, $iColour)
+	PixelSearch($x, $y, $x, $y, $iColour, $g_iTol)
+	Return Not @error
+EndFunc
+
+Func _PD_ArrowKey($sDir)
+	Switch $sDir
+		Case "Up"
+			Return "w"
+		Case "Down"
+			Return "s"
+		Case "Left"
+			Return "a"
+	EndSwitch
+	Return "d"
+EndFunc
+
+; The only place that sends keys or clicks to the game. Checks stop, that the game exists and that it is in front.
+; If it isn't in front: pauses until it is. Between rounds the step is then retried ("ok"); during a round
+; ($iRound > 0) the round is abandoned ("paused"). Returns "ok" | "paused" | "stopped" | "closed".
+Func _PD_GameInput($sKind, $vArg, $iRound = 0)
+	While 1
+		If $g_bStopRequested Then Return "stopped"
+		If Not WinExists($g_hGame) Then Return "closed"
+		If WinActive($g_hGame) Then ExitLoop
+		Local $p = _PD_PauseUntilBack($iRound)
+		If $p <> "ok" Then Return $p
+		If $iRound > 0 Then Return "paused"
+	WEnd
+	If $sKind = "key" Then
+		Send($vArg)
+	Else
+		MouseClick($MOUSE_CLICK_LEFT, $g_aGamePos[0] + $vArg[0], $g_aGamePos[1] + $vArg[1])
+	EndIf
+	Return "ok"
+EndFunc
+
+; Shows the paused look and waits (stoppable) until the game is in front again. "ok" | "stopped" | "closed".
+Func _PD_PauseUntilBack($iRound)
+	_PD_PanelFloorPaused($g_iShowGame, $g_iShowTotal)
+	_PD_PanelSetGameStatus("notfront")
+	_PD_Log("Paused: game not in front" & ($iRound > 0 ? " (round " & $iRound & ")" : ""))
+	While Not WinActive($g_hGame)
+		If $g_bStopRequested Then Return "stopped"
+		If Not WinExists($g_hGame) Then Return "closed"
+		Sleep(100)
+	WEnd
+	_PD_PanelSetGameStatus("ready")
+	_PD_Log("Game back in front, carrying on.")
+	Return "ok"
+EndFunc
+
+Func _PD_Show($sChip, $aArrows, $iPlaying, $iRound)
+	Local $fDone = (($g_iShowGame - 1) * $PD_ROUNDS + ($iRound > 0 ? $iRound - 1 : 0)) / ($g_iShowTotal * $PD_ROUNDS)
+	_PD_PanelFloorRun($g_iShowGame, $g_iShowTotal, $g_sShowWorld, $sChip, $g_mShowTally, $aArrows, $iPlaying, $fDone)
 EndFunc

@@ -64,6 +64,24 @@ Func _PD_TallyAdd(ByRef $mTally, $sOutcome)
 	Return $mTally.FailStreak >= 3
 EndFunc
 
+; Records a game's outcome and decides what the run does next.
+; $sOutcome: "done" | "interrupted" (paused mid-game but the game flow finished) | "failed" | "stopped".
+; $bKnownScreen: the engine recognises the screen it's on and knows the safe way back to the spiral.
+; Returns "continue" | "autostop" (3 failures in a row) | "blind-stop" (failed on an unknown screen) | "stop".
+Func _PD_AfterGame(ByRef $mTally, $sOutcome, $bKnownScreen)
+	Switch $sOutcome
+		Case "stopped"
+			_PD_TallyAdd($mTally, "stopped")
+			Return "stop"
+		Case "done"
+			_PD_TallyAdd($mTally, "done")
+			Return "continue"
+	EndSwitch
+	If _PD_TallyAdd($mTally, "failed") Then Return "autostop"
+	If $sOutcome = "failed" And Not $bKnownScreen Then Return "blind-stop"
+	Return "continue"
+EndFunc
+
 Func _PD_TallySummary($mTally, $iRequested)
 	Local $iPlayed = $mTally.Done + $mTally.Failed + $mTally.Stopped
 	Local $s = $iPlayed & " of " & $iRequested & " games: " & $mTally.Done & " done, " & $mTally.Failed & " failed"

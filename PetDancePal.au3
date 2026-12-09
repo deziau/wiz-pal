@@ -33,7 +33,6 @@ EndIf
 Global Const $PD_INI = @ScriptDir & "\PetDancePal.ini"
 Global Const $PD_OLD_INI = @ScriptDir & "\PetDanceScript.ini"
 Global $g_bDemo = ($CmdLine[0] >= 1 And $CmdLine[1] = "--demo")
-Global $g_bUserMoved = False
 
 _PD_MigrateIni($PD_OLD_INI, $PD_INI)
 Global $g_mSettings = _PD_LoadSettings($PD_INI)
@@ -118,24 +117,16 @@ Func _PD_SaveAll()
 	_PD_SaveSettings($PD_INI, $g_mSettings)
 EndFunc
 
-Func _PD_WorkArea()
-	Local $t = _WinAPI_GetWorkArea()
-	Local $a[4] = [DllStructGetData($t, "Left"), DllStructGetData($t, "Top"), DllStructGetData($t, "Right"), DllStructGetData($t, "Bottom")]
-	Return $a
-EndFunc
-
 ; Saved position if the user dragged the panel before, else beside the game, else centred.
 Func _PD_PlacePanel()
 	Local $aArea = _PD_WorkArea(), $aXY
 	If $g_mSettings.PanelX <> "" And $g_mSettings.PanelY <> "" Then
 		$aXY = _PD_ClampToArea($g_mSettings.PanelX, $g_mSettings.PanelY, 440, 600, $aArea)
 		$g_bUserMoved = True
+		WinMove($g_hGUI, "", $aXY[0], $aXY[1])
 	ElseIf WinExists($PD_GAME_WINDOW) Then
-		$aXY = _PD_PanelSpot(WinGetPos($PD_GAME_WINDOW), 440, 600, $aArea)
-	Else
-		Return
+		_PD_PanelDock(WinGetPos($PD_GAME_WINDOW))
 	EndIf
-	WinMove($g_hGUI, "", $aXY[0], $aXY[1])
 EndFunc
 
 Func _PD_RefreshStatus()
