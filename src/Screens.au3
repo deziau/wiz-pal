@@ -7,6 +7,22 @@
 Global $g_aScreens[0][5] ; [name, x, y, colour, tolerance]
 Global $g_aGamePos[4] = [0, 0, 0, 0] ; game window position, set by the engine before reading the screen
 
+; Captured in game on 2026-12-09 with _TestingScripts/CaptureScreens.au3 (game at 0,0, 800x600).
+; Each point differs from the other three screens by more than 80 on some colour channel and is flat in its
+; neighbourhood. Avoided: button highlights under the mouse, snack-slot contents (depend on inventory) and the 3D scene.
+Func _PD_LoadScreenSignatures()
+	Local $aEmpty[0][5]
+	$g_aScreens = $aEmpty
+	_PD_AddScreen("location", 627, 586, 0x41121E, 20) ; world picker: dark Play button area
+	_PD_AddScreen("location", 520, 482, 0x657273, 20)
+	_PD_AddScreen("location", 398, 488, 0x37D5CB, 20)
+	_PD_AddScreen("results", 173, 476, 0x96847B, 20) ; results: flat grey-brown panel along the bottom row
+	_PD_AddScreen("results", 402, 492, 0x9C9087, 20)
+	_PD_AddScreen("results", 633, 490, 0x9A897F, 20)
+	_PD_AddScreen("snacks", 618, 592, 0x666666, 20) ; snack picker: Feed button greyed out until a snack is picked
+	_PD_AddScreen("world", 180, 590, 0xB07AF8, 20) ; back in the world: purple interface element bottom-left
+EndFunc
+
 Func _PD_AddScreen($sName, $iX, $iY, $iColour, $iTol)
 	Local $n = UBound($g_aScreens)
 	ReDim $g_aScreens[$n + 1][5]

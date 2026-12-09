@@ -45,6 +45,7 @@ While running:
 | Set the game to 800×600 | Change the game resolution to 800x600. If it already is, set Windows display scaling to 100%. |
 | Game not in front | Click the game window; a paused run carries on. |
 | Log: "no arrows seen" | Check the game settings above and that no menu is open, then raise Color Tolerance under Advanced. |
+| Down arrows sometimes missed | The Down arrow's colour sits right at the default tolerance edge: raise Color Tolerance to 20. |
 
 ## Use at your own risk
 

@@ -7,7 +7,8 @@
 #include "Screens.au3"
 #include "Panel.au3"
 
-Global Const $PD_ARROW_GAP_WAIT = False ; True once confirmed in game that two identical arrows in a row have a visible gap
+Global Const $PD_ARROW_GAP_WAIT = True ; confirmed in game 2026-12-09: identical arrows are ~450 ms apart with the indicator dark in between,
+; while one arrow's flash briefly reads as the opposite direction (Up then Down) - so wait for dark, never a fixed time
 Global Const $PD_LOCATION_X[5] = [174, 287, 402, 516, 631] ; world buttons, y 490
 Global Const $PD_SNACK_X[5] = [175, 288, 406, 516, 634] ; snack slots, y 480
 Global Const $PD_MOVE_TIMEOUT = 15000 ; no arrow seen for this long = the game isn't running the dance
@@ -37,6 +38,7 @@ EndFunc
 Func _PD_RunGames($m, ByRef $mTally)
 	Local $aW = _PD_PickedIndexes($m.Worlds), $aS = _PD_PickedIndexes($m.Snacks), $iW = 0, $iS = 0, $aNone[0]
 	$g_iTol = $m.Tolerance
+	_PD_LoadScreenSignatures()
 	$g_iShowTotal = $m.Games
 	$g_iShowGame = 1
 	$g_sShowWorld = $PD_WORLD_NAMES[$aW[0]]
@@ -111,7 +113,14 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 	_PD_Show("Opening the dance", $aNone, -1, 0)
 	$r = _PD_GameInput("key", "x")
 	If $r <> "ok" Then Return $r
-	If Not _PD_Wait(300) Then Return "stopped"
+	Switch _PD_WaitScreen("location", 5000, 300)
+		Case "stopped"
+			Return "stopped"
+		Case "timeout"
+			Return "failed:the dance menu didn't open"
+		Case "seen"
+			If Not _PD_Wait(200) Then Return "stopped" ; let the menu finish opening
+	EndSwitch
 	$r = _PD_GameInput("click", $aLoc)
 	If $r <> "ok" Then Return $r
 	$r = _PD_GameInput("click", $aPlay)
@@ -159,6 +168,8 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 			Return "stopped"
 		Case "timeout"
 			Return "failed:results screen didn't appear"
+		Case "seen"
+			If Not _PD_Wait(400) Then Return "stopped" ; the results panel fades in
 	EndSwitch
 	$r = _PD_GameInput("click", $aNext)
 	If $r <> "ok" Then Return $r
@@ -170,6 +181,8 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 				Return "stopped"
 			Case "timeout"
 				Return "failed:snack screen didn't appear"
+			Case "seen"
+				If Not _PD_Wait(200) Then Return "stopped"
 		EndSwitch
 		Local $aSnack = [$PD_SNACK_X[$iSnack], 480]
 		$r = _PD_GameInput("click", $aSnack)

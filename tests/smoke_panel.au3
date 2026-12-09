@@ -5,6 +5,12 @@
 #include <WinAPI.au3>
 #include <WindowsConstants.au3>
 
+; Pet Dance Pal allows one copy at a time: if one is already open, the test's copy would exit and the test
+; would end up checking the wrong window.
+If ProcessExists("PetDancePal.exe") Then
+	ConsoleWrite("FAIL Pet Dance Pal is already running - close it and run the smoke test again" & @CRLF)
+	Exit 1
+EndIf
 Local $sRoot = StringLeft(@ScriptDir, StringInStr(@ScriptDir, "\", 0, -1) - 1)
 Local $sDir = @TempDir & "\pdp_smoke"
 DirRemove($sDir, 1)

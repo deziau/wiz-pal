@@ -29,4 +29,19 @@ $g_bStopRequested = True
 _Assert(_PD_WaitScreen("never", 5000, 0) = "stopped", "stop ends signature wait")
 $g_bStopRequested = False
 
+; captured in game on 2026-12-09: every screen the engine waits for has a signature, inside the 800x600 window
+Local $aEmpty[0][5]
+$g_aScreens = $aEmpty
+_PD_LoadScreenSignatures()
+_Assert(_PD_HasScreen("location") And _PD_HasScreen("results") And _PD_HasScreen("snacks") And _PD_HasScreen("world"), "all four screens loaded")
+Local $bInside = True
+For $i = 0 To UBound($g_aScreens) - 1
+	If $g_aScreens[$i][1] < 0 Or $g_aScreens[$i][1] > 816 Or $g_aScreens[$i][2] < 0 Or $g_aScreens[$i][2] > 639 Or $g_aScreens[$i][4] < 10 Then $bInside = False
+Next
+_Assert($bInside, "signature points inside the game window with tolerance >= 10")
+_PD_LoadScreenSignatures()
+Local $iCount = UBound($g_aScreens)
+_PD_LoadScreenSignatures()
+_Assert(UBound($g_aScreens) = $iCount, "loading twice doesn't duplicate rows")
+
 _AssertDone()
