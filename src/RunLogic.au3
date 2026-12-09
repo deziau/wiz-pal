@@ -65,9 +65,11 @@ Func _PD_TallyAdd(ByRef $mTally, $sOutcome)
 EndFunc
 
 ; Records a game's outcome and decides what the run does next.
-; $sOutcome: "done" | "interrupted" (paused mid-game but the game flow finished) | "failed" | "stopped".
+; $sOutcome: "done" | "interrupted" (paused mid-game but the game flow finished) | "failed" | "stopped"
+;   | "blocked" (the game is in a known state but something keeps it from starting, e.g. a window in the way).
 ; $bKnownScreen: the engine recognises the screen it's on and knows the safe way back to the spiral.
-; Returns "continue" | "autostop" (3 failures in a row) | "blind-stop" (failed on an unknown screen) | "stop".
+; Returns "continue" | "autostop" (3 failures in a row) | "blind-stop" (failed on an unknown screen)
+;   | "blocked-stop" (the next game would fail the same way) | "stop".
 Func _PD_AfterGame(ByRef $mTally, $sOutcome, $bKnownScreen)
 	Switch $sOutcome
 		Case "stopped"
@@ -77,7 +79,9 @@ Func _PD_AfterGame(ByRef $mTally, $sOutcome, $bKnownScreen)
 			_PD_TallyAdd($mTally, "done")
 			Return "continue"
 	EndSwitch
-	If _PD_TallyAdd($mTally, "failed") Then Return "autostop"
+	Local $bThird = _PD_TallyAdd($mTally, "failed")
+	If $sOutcome = "blocked" Then Return "blocked-stop"
+	If $bThird Then Return "autostop"
 	If $sOutcome = "failed" And Not $bKnownScreen Then Return "blind-stop"
 	Return "continue"
 EndFunc

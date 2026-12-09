@@ -76,6 +76,9 @@ Func _PD_RunGames($m, ByRef $mTally)
 		If StringLeft($sOutcome, 7) = "failed:" Then
 			$sReason = StringTrimLeft($sOutcome, 7)
 			$sOutcome = "failed"
+		ElseIf StringLeft($sOutcome, 8) = "blocked:" Then
+			$sReason = StringTrimLeft($sOutcome, 8)
+			$sOutcome = "blocked"
 		ElseIf $sOutcome = "interrupted" Then
 			$sReason = "interrupted"
 		EndIf
@@ -97,6 +100,8 @@ Func _PD_RunGames($m, ByRef $mTally)
 				Return "3 games failed in a row (" & $sReason & ")"
 			Case "blind-stop"
 				Return $sReason & "; stopped so it doesn't click on a screen it doesn't recognise"
+			Case "blocked-stop"
+				Return $sReason
 		EndSwitch
 		$g_mShowTally = $mTally
 		$iW = _PD_NextIndex($iW, UBound($aW))
@@ -105,7 +110,7 @@ Func _PD_RunGames($m, ByRef $mTally)
 	Return ""
 EndFunc
 
-; One game. Returns "done" | "interrupted" | "stopped" | "closed" | "failed:<reason>".
+; One game. Returns "done" | "interrupted" | "stopped" | "closed" | "failed:<reason>" | "blocked:<reason>".
 Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	Local $aNone[0], $aArrows[0], $bInterrupted = False, $r
 	Local $aLoc = [$PD_LOCATION_X[$iWorld], 490], $aPlay = [627, 588], $aNext = [620, 588], $aExit = [184, 588]
@@ -231,7 +236,8 @@ EndFunc
 
 ; Presses X and waits for the world picker. Seen in game: X pressed just after arriving back on the spiral
 ; can be ignored, so while the game still shows the world, press X again (up to 3 tries, 1 s apart).
-; Returns "ok" | "stopped" | "closed" | "paused" | "failed:<reason>".
+; Returns "ok" | "stopped" | "closed" | "paused" | "failed:<reason>" | "blocked:<reason>" (still in the world
+; after 3 tries: something is in the way, e.g. the new-talents window when a pet grows up - seen in game).
 Func _PD_OpenDanceMenu()
 	For $iTry = 1 To 3
 		Local $r = _PD_GameInput("key", "x")
@@ -251,6 +257,7 @@ Func _PD_OpenDanceMenu()
 		If Not _PD_Wait(1000) Then Return "stopped"
 	Next
 	_PD_Log("Screen check 'location': " & _PD_ScreenReport("location"))
+	If _PD_ScreenSeen("world") Then Return "blocked:the dance menu didn't open - a window may be in the way (did your pet just grow up?). Close it and press Start again"
 	Return "failed:the dance menu didn't open"
 EndFunc
 
