@@ -1,1 +1,5 @@
 .superpowers/
+PetDancePal.exe
+*.ini
+_TestingScripts/*.exe
+_TestingScripts/*.csv
