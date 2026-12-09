@@ -281,4 +281,4 @@ _AssertDone()
 - [ ] **Step 2: LICENSE**: keep the existing copyright line, add the line "Copyright (c) 2026 deziau" below it.
 - [ ] **Step 3: Remove** `W101.ico` and `PetDanceScript.exe` from git; update `.gitignore` with `PetDancePal.exe` and `*.ini`.
 - [ ] **Step 4: Final verification**: Au3Check clean on every `.au3`; all three AutoIt tests and `check_art.py` → `ALL PASS`; build `PetDancePal.exe`; smoke test on the built exe → `ALL PASS`.
-- [ ] **Step 5: Commit, then ask the owner before pushing and publishing**: `git commit -m "Pet Dance Pal 2.0"`; on the owner's go-ahead: push, `gh release create 2.0 PetDancePal.exe -R deziau/W101-PD-Script-Dezi --title "Pet Dance Pal 2.0" --notes-file <notes>`.
+- [ ] **Step 5: Commit, then ask the owner before pushing and publishing**: `git commit -m "Pet Dance Pal 2.0"`; on the owner's go-ahead: push, `gh release create 2.0 PetDancePal.exe -R deziau/wiz-pal --title "Pet Dance Pal 2.0" --notes-file <notes>`.
