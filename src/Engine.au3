@@ -69,8 +69,8 @@ Func _PD_RunGames($m, ByRef $mTally)
 		_PD_PanelSetCurrent($iWorld, $iSnack)
 		_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": dancing" & ChrW(0x2026))
 
-		Local $bFed = False
-		Local $sOutcome = _PD_PlayGame($m, $iWorld, $iSnack, $bFed)
+		Local $sSnackNote = ""
+		Local $sOutcome = _PD_PlayGame($m, $iWorld, $iSnack, $sSnackNote)
 		If $sOutcome = "closed" Then Return "Wizard101 was closed"
 		Local $sReason = ""
 		If StringLeft($sOutcome, 7) = "failed:" Then
@@ -79,14 +79,13 @@ Func _PD_RunGames($m, ByRef $mTally)
 		ElseIf $sOutcome = "interrupted" Then
 			$sReason = "interrupted"
 		EndIf
-		Local $sFed = $bFed ? ", fed snack " & ($iSnack + 1) : ""
 		Switch $sOutcome
 			Case "done"
-				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": done" & $sFed)
+				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": done" & $sSnackNote)
 			Case "stopped"
 				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": stopped")
 			Case Else
-				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": failed (" & $sReason & ")" & $sFed)
+				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": failed (" & $sReason & ")" & $sSnackNote)
 		EndSwitch
 		; No screen signatures are known before the in-game capture session, so after a real failure the
 		; engine can't tell which screen it is on: it stops rather than click where Next, Feed and Play overlap.
@@ -107,21 +106,13 @@ Func _PD_RunGames($m, ByRef $mTally)
 EndFunc
 
 ; One game. Returns "done" | "interrupted" | "stopped" | "closed" | "failed:<reason>".
-Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
+Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	Local $aNone[0], $aArrows[0], $bInterrupted = False, $r
 	Local $aLoc = [$PD_LOCATION_X[$iWorld], 490], $aPlay = [627, 588], $aNext = [620, 588], $aExit = [184, 588]
 
 	_PD_Show("Opening the dance", $aNone, -1, 0)
-	$r = _PD_GameInput("key", "x")
+	$r = _PD_OpenDanceMenu()
 	If $r <> "ok" Then Return $r
-	Switch _PD_AwaitScreen("location", 5000, 300)
-		Case "stopped"
-			Return "stopped"
-		Case "timeout"
-			Return "failed:the dance menu didn't open"
-		Case "seen"
-			If Not _PD_Wait(200) Then Return "stopped" ; let the menu finish opening
-	EndSwitch
 	$r = _PD_GameInput("click", $aLoc)
 	If $r <> "ok" Then Return $r
 	$r = _PD_GameInput("click", $aPlay)
@@ -185,12 +176,8 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 			Case "seen"
 				If Not _PD_Wait(200) Then Return "stopped"
 		EndSwitch
-		Local $aSnack = [$PD_SNACK_X[$iSnack], 480]
-		$r = _PD_GameInput("click", $aSnack)
+		$r = _PD_FeedSnack($iSnack, $sSnackNote)
 		If $r <> "ok" Then Return $r
-		$r = _PD_GameInput("click", $aNext) ; Feed sits where Next was
-		If $r <> "ok" Then Return $r
-		$bFed = True
 	EndIf
 	_PD_Show("Leaving", $aArrows, UBound($aArrows), $PD_ROUNDS)
 	$r = _PD_GameInput("click", $aExit)
@@ -239,6 +226,60 @@ Func _PD_ReadArrows($iRound, $n, ByRef $aArrows, $bInterrupted)
 		EndIf
 		Sleep(10)
 	WEnd
+	Return "ok"
+EndFunc
+
+; Presses X and waits for the world picker. Seen in game: X pressed just after arriving back on the spiral
+; can be ignored, so while the game still shows the world, press X again (up to 3 tries, 1 s apart).
+; Returns "ok" | "stopped" | "closed" | "paused" | "failed:<reason>".
+Func _PD_OpenDanceMenu()
+	For $iTry = 1 To 3
+		Local $r = _PD_GameInput("key", "x")
+		If $r <> "ok" Then Return $r
+		_PD_MouseAside()
+		Switch _PD_WaitScreen("location", 4000, 300)
+			Case "stopped"
+				Return "stopped"
+			Case "fallback"
+				Return "ok"
+			Case "seen"
+				If Not _PD_Wait(200) Then Return "stopped" ; let the menu finish opening
+				Return "ok"
+		EndSwitch
+		If Not _PD_ScreenSeen("world") Or $iTry = 3 Then ExitLoop ; unknown screen: don't press X into it
+		_PD_Log("Dance menu didn't open, pressing X again.", True)
+		If Not _PD_Wait(1000) Then Return "stopped"
+	Next
+	_PD_Log("Screen check 'location': " & _PD_ScreenReport("location"))
+	Return "failed:the dance menu didn't open"
+EndFunc
+
+; Picks the snack, waits for Feed to light up (it is greyed out until a snack is picked: that grey is the
+; "snacks" signature), clicks Feed and gives the pet time to eat. Sets $sSnackNote to what was confirmed.
+; Returns "ok" | "stopped" | "closed" | "paused".
+Func _PD_FeedSnack($iSnack, ByRef $sSnackNote)
+	Local $aSnack = [$PD_SNACK_X[$iSnack], 480], $aFeed = [620, 588]
+	Local $r = _PD_GameInput("click", $aSnack)
+	If $r <> "ok" Then Return $r
+	Local $t = TimerInit(), $bLit = False
+	While TimerDiff($t) < 2000
+		If $g_bStopRequested Then Return "stopped"
+		If Not _PD_ScreenSeen("snacks") Then
+			$bLit = True
+			ExitLoop
+		EndIf
+		Sleep(50)
+	WEnd
+	If Not $bLit Then
+		$sSnackNote = ", snack " & ($iSnack + 1) & " not fed (Feed didn't light up - is that slot empty?)"
+		_PD_Log("Screen check 'Feed lit': " & _PD_ScreenReport("snacks"), True)
+		Return "ok"
+	EndIf
+	If Not _PD_Wait(150) Then Return "stopped"
+	$r = _PD_GameInput("click", $aFeed)
+	If $r <> "ok" Then Return $r
+	$sSnackNote = ", fed snack " & ($iSnack + 1)
+	If Not _PD_Wait(1500) Then Return "stopped" ; let the pet eat before leaving
 	Return "ok"
 EndFunc
 
