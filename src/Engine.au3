@@ -126,7 +126,7 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 
 	For $iRound = 1 To $PD_ROUNDS
 		Local $n = $iRound + 2
-		Local $sRead = _PD_ReadArrows($iRound, $n, $aArrows, $bInterrupted)
+		Local $sRead = _PD_ReadArrows($iRound, $n, $aArrows)
 		Switch $sRead
 			Case "stopped", "closed"
 				Return $sRead
@@ -134,9 +134,9 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 				Return $bInterrupted ? "failed:interrupted" : "failed:no arrows seen"
 			Case "results"
 				ExitLoop
-			Case "paused"
+			Case "paused" ; seen in game: a missed round ends the game ("Try harder!"), so go to its results
 				$bInterrupted = True
-				ContinueLoop
+				ExitLoop
 		EndSwitch
 		Local $sGlyphs = ""
 		For $k = 0 To $n - 1
@@ -150,13 +150,14 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 			_PD_Show("Playing round " & $iRound, $aArrows, $k, $iRound)
 			$r = _PD_GameInput("key", _PD_ArrowKey($aArrows[$k]), $iRound)
 			If $r = "paused" Then
-				$bInterrupted = True ; round abandoned; carry on from the next round's arrows
+				$bInterrupted = True ; the round is missed, which ends the game
 				ExitLoop
 			EndIf
 			If $r <> "ok" Then Return $r
 			If Not _PD_Wait(250) Then Return "stopped"
 		Next
-		If $r = "ok" Then _PD_Show("Playing round " & $iRound, $aArrows, $n, $iRound) ; whole round played
+		If $bInterrupted Then ExitLoop
+		_PD_Show("Playing round " & $iRound, $aArrows, $n, $iRound) ; whole round played
 	Next
 
 	_PD_Show("Waiting for results", $aArrows, UBound($aArrows), $PD_ROUNDS)
@@ -201,7 +202,7 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 EndFunc
 
 ; Reads $n arrows into $aArrows. Returns "ok" | "timeout" | "stopped" | "closed" | "paused" | "results".
-Func _PD_ReadArrows($iRound, $n, ByRef $aArrows, $bInterrupted)
+Func _PD_ReadArrows($iRound, $n, ByRef $aArrows)
 	Local $aRead[0], $t = TimerInit()
 	$aArrows = $aRead
 	_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
@@ -214,7 +215,7 @@ Func _PD_ReadArrows($iRound, $n, ByRef $aArrows, $bInterrupted)
 			Return "paused"
 		EndIf
 		If TimerDiff($t) > $PD_MOVE_TIMEOUT Then Return "timeout"
-		If $bInterrupted And _PD_ScreenSeen("results") Then Return "results"
+		If _PD_ScreenSeen("results") Then Return "results" ; the game ended: its text must never be read as arrows
 		Local $sDir = _PD_ArrowNow()
 		If $sDir <> "" Then
 			ReDim $aRead[UBound($aRead) + 1]
