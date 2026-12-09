@@ -1,10 +1,10 @@
 # Pet tools (Pet, Hatch, timers): design
 
-Status: draft for owner approval. Builds on Pet Dance Pal 2.0 ([2.0 design](2026-12-09-pet-dance-pal-2-design.md)). Evidence for every "read from the game" claim: [in-game data sources](../../research/2026-12-10-in-game-data-sources.md). Earlier idea ranking and the wiz-hatch deep dive: [tool ideas and hatch](../../research/2026-12-09-tool-ideas-and-hatch.md).
+Status: draft for owner approval. Builds on Wiz Pal 2.0 ([2.0 design](2026-12-09-pet-dance-pal-2-design.md)). Evidence for every "read from the game" claim: [in-game data sources](../../research/2026-12-10-in-game-data-sources.md). Earlier idea ranking and the wiz-hatch deep dive: [tool ideas and hatch](../../research/2026-12-09-tool-ideas-and-hatch.md).
 
 ## Intent
 
-The owner wants three player tools inside Pet Dance Pal: a **hatch calculator**, **energy, egg and garden timers**, and a **talent/stat planner**. The point is that they are **as easy as possible**: the tool reads what it needs from the game instead of making the player type it. Players are the owner first, then anyone downloading the owner's GitHub releases.
+The owner wants three player tools inside Wiz Pal: a **hatch calculator**, **energy, egg and garden timers**, and a **talent/stat planner**. The point is that they are **as easy as possible**: the tool reads what it needs from the game instead of making the player type it. Players are the owner first, then anyone downloading the owner's GitHub releases.
 
 ## Goals
 
@@ -28,7 +28,7 @@ The owner wants three player tools inside Pet Dance Pal: a **hatch calculator**,
 - **Showing a number that isn't verified or wasn't read correctly.** A read that doesn't agree with itself says "couldn't read X, check it" instead of guessing. No talent-inheritance or talent-learning %. Values derived from game data are labelled as such when there's doubt (plant timers are estimates; egg time see below).
 - Anything that disturbs a dance run: taking focus from the game, slow screen reading in the middle of a run, or the dance tab's controls changing.
 - Bundling KingsIsle artwork, data or the scraped pet list in the repo or exe.
-- More than one exe or an installer. Still a single `PetDancePal.exe` (it may write a cache folder next to its settings and use PowerShell, which every Windows 10/11 PC has).
+- More than one exe or an installer. Still a single `WizPal.exe` (it may write a cache folder next to its settings and use PowerShell, which every Windows 10/11 PC has).
 - Merge pain for the 2.0 branch: no edits to `src/Engine.au3`, `src/Screens.au3`, `src/Panel.au3`, `src/RunLogic.au3`, `src/Settings.au3` or the dance flow.
 
 ## Constraints
@@ -61,9 +61,9 @@ The owner left the "how" to Claude; approach 1 is Claude's call.
 ### Layout (fits the 2.0 panel without moving it)
 
 ```
-┌ Pet Dance Pal 2.x ───────────────────────── – □ × ┐
+┌ Wiz Pal 2.x ───────────────────────── – □ × ┐
 │ [logo] [🐷 Dance][🐷 Pet][🥚 Hatch]   ● Game ready │  header (y 8..40): tabs replace the
-│                                       [Snap game] │  "Pet Dance Pal" wordmark + version
+│                                       [Snap game] │  "Wiz Pal" wordmark + version
 │ ┌───────────────────────────────────────────────┐ │
 │ │  Dance tab: the 2.0 controls, untouched       │ │  y 46 .. strip top
 │ │  Pet / Hatch tab: a child window laid over    │ │
@@ -73,7 +73,7 @@ The owner left the "how" to Claude; approach 1 is Claude's call.
 └───────────────────────────────────────────────────┘
 ```
 
-- The **tabs** take the header space where the 2.0 wordmark and version label are (those two labels are hidden; the title bar still says "Pet Dance Pal"). Logo stays at the left, game status and Snap button stay at the right.
+- The **tabs** take the header space where the 2.0 wordmark and version label are (those two labels are hidden; the title bar still says "Wiz Pal"). Logo stays at the left, game status and Snap button stay at the right.
 - **Pet** and **Hatch** pages are **child windows** (`$WS_CHILD`) of `$g_hGUI`, placed over the dance area. Showing one hides nothing in the 2.0 panel and changes none of its control states; the dance controls just sit underneath. Switching to Dance hides the child windows.
 - The **timers strip** is a child window across the bottom 28 px. To make room, the log control (`$g_idLog`, never repositioned by 2.0 code) is shortened once by 30 px at start-up.
 - **Tabs are locked during a dance run** (the panel shows Dance; clicking the panel would take focus from the game and pause the run anyway). The strip keeps counting during a run but does no screen reading.
@@ -81,7 +81,7 @@ The owner left the "how" to Claude; approach 1 is Claude's call.
 
 ### Game data (built once, cached)
 
-The helper's `build` command reads the install found via the game window's process path, falling back to `C:\ProgramData\KingsIsle Entertainment\Wizard101`, and writes a cache folder (next to `PetDancePal.ini`, e.g. `PetDancePal-data\`):
+The helper's `build` command reads the install found via the game window's process path, falling back to `C:\ProgramData\KingsIsle Entertainment\Wizard101`, and writes a cache folder (next to `WizPal.ini`, e.g. `WizPal-data\`):
 
 | Cache file | Contents | Source in the install |
 |---|---|---|
@@ -136,8 +136,8 @@ Shows the last read (remembered between runs, keyed by pet name), with "read 12:
 - Shows the next three timers by due time as chips (icon + label + time). Due within the hour → "4 min"; today → "18:40"; later → "Sat 09:00". A due timer turns marigold and stays until clicked. Clicking a chip offers "Remove" (and for energy "Read again").
 - **"+"** opens a small menu: **Energy** (reads the globe now: "13 now; full at 18:40"), **Egg** (pick the pet, uses its hatch time), **Plants** (pick plant, then its current stage; uses that stage's time to next stage, labelled "about"), **Custom** (name + minutes).
 - **Energy**: 1 point per `m_energyTick` seconds (600 = 10 min, from `Pets/AdvancedPetsConfig.xml`). Full time = now + (max − current) × tick. Max isn't on screen: the player types it once (remembered), and the tool also learns it (if two reads 20+ minutes apart show the same number, that number is the max). While idle and the globe is visible, it re-reads every few minutes and corrects the estimate; during a run it doesn't read. Notification "Energy full (85)".
-- **Notifications**: AutoIt `TrayTip` (shown by Windows 10/11 as a toast), title "Pet Dance Pal", e.g. "Your Wraith egg is ready to collect." Works while the panel is minimised. Plus one log line.
-- Timers are saved in `PetDancePal.ini` (own `[Timers]` section, written by the new code only). A timer that came due while the app was closed is shown as due at start-up ("Egg ready (finished while closed)").
+- **Notifications**: AutoIt `TrayTip` (shown by Windows 10/11 as a toast), title "Wiz Pal", e.g. "Your Wraith egg is ready to collect." Works while the panel is minimised. Plus one log line.
+- Timers are saved in `WizPal.ini` (own `[Timers]` section, written by the new code only). A timer that came due while the app was closed is shown as due at start-up ("Egg ready (finished while closed)").
 
 ### Code structure
 
@@ -152,10 +152,10 @@ New files only, plus the small shared edits listed below.
 | `src/GameData.au3` | locate install, run/await the helper build, load the TSV cache, look-ups | `tests/test_gamedata.au3` with a small fixture cache in `tests/fixtures/` |
 | `src/PetScreens.au3` | signature pixels and regions for pet / hatch / kiosk windows and the energy globe; capture to PNG | in-game capture session |
 | `src/PetTools.au3` | the tabs, the Pet/Hatch child windows, the strip, the "+" menu, tray notifications, idle polling, ini `[Timers]` and remembered pets | `tests/smoke_panel.au3` extended (or a new smoke test) in `--demo` |
-| `tools/PetDancePalHelper.ps1` | `build` (KIWAD + BINd + DDS → cache) and `ocr` commands; inline C# for parsing/decoding | a test script run by `run_tests.ps1` against a tiny hand-made `BINd`/KIWAD fixture; a real-install check that skips when the game isn't installed |
+| `tools/WizPalHelper.ps1` | `build` (KIWAD + BINd + DDS → cache) and `ocr` commands; inline C# for parsing/decoding | a test script run by `run_tests.ps1` against a tiny hand-made `BINd`/KIWAD fixture; a real-install check that skips when the game isn't installed |
 
 Shared-file edits (to note in the merge report):
-- `PetDancePal.au3`: `#include "src\PetTools.au3"` and one `_PT_Init()` call after `_PD_BuildPanel()` (it registers its own Adlib for polling; the 2.0 main loop is untouched).
+- `WizPal.au3`: `#include "src\PetTools.au3"` and one `_PT_Init()` call after `_PD_BuildPanel()` (it registers its own Adlib for polling; the 2.0 main loop is untouched).
 - `README.md`: Pet/Hatch/timers section, "not affiliated with or endorsed by KingsIsle Entertainment", a **Third-party** section crediting wiz-hatch (MIT notice), and a note that icons and pet data are read from the player's own install.
 - `tests/run_tests.ps1`: run the helper's test script too (one block).
 - Version/title (`2.1`) is left to whoever merges, since `$PD_TITLE` lives in `Panel.au3`.
