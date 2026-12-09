@@ -385,7 +385,7 @@ EndFunc
 Func _PD_PauseUntilBack($iRound)
 	_PD_PanelFloorPaused($g_iShowGame, $g_iShowTotal)
 	_PD_PanelSetGameStatus("notfront")
-	_PD_Log("Paused: game not in front" & ($iRound > 0 ? " (round " & $iRound & ")" : ""))
+	_PD_Log("Paused: game not in front" & ($iRound > 0 ? " (round " & $iRound & ")" : "") & "; in front: " & _PD_FrontProgram())
 	While Not WinActive($g_hGame)
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
@@ -394,6 +394,19 @@ Func _PD_PauseUntilBack($iRound)
 	_PD_PanelSetGameStatus("ready")
 	_PD_Log("Game back in front, carrying on.")
 	Return "ok"
+EndFunc
+
+; The program whose window is in front, e.g. "chrome.exe" - only the program name, never the window title,
+; so a pasted log can't leak browser tabs or email subjects. Used to find what takes focus from the game.
+Func _PD_FrontProgram()
+	Local $iPid = WinGetProcess("[ACTIVE]")
+	If $iPid = -1 Or $iPid = 0 Then Return "nothing"
+	If $iPid = @AutoItPID Then Return "Pet Dance Pal"
+	Local $aList = ProcessList()
+	For $i = 1 To $aList[0][0]
+		If $aList[$i][1] = $iPid Then Return $aList[$i][0]
+	Next
+	Return "process " & $iPid
 EndFunc
 
 Func _PD_Show($sChip, $aArrows, $iPlaying, $iRound)
