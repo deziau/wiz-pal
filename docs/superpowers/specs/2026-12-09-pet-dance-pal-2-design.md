@@ -1,6 +1,6 @@
 # Pet Dance Pal 2.0: design
 
-Status: draft for owner approval. Mockup: [2026-12-09-pet-dance-pal-2-mockup.html](2026-12-09-pet-dance-pal-2-mockup.html) (open in a browser; three windows at real size: ready, mid-run, paused).
+Status: approved. **Renamed 2026-12-10 to "Wiz Pal"** (owner's choice, as hatch/timer/talent tools join): files `WizPal.au3` / `WizPal.exe` / `WizPal.ini`, window "Wiz Pal 2.0"; settings migrate from `PetDancePal.ini`, then `PetDanceScript.ini`. The rest of this document keeps the old name. Mockup: [2026-12-09-pet-dance-pal-2-mockup.html](2026-12-09-pet-dance-pal-2-mockup.html) (open in a browser; three windows at real size: ready, mid-run, paused).
 
 ## Intent
 

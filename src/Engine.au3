@@ -1,5 +1,5 @@
 #include-once
-; Pet Dance Pal game engine: everything that touches the game window.
+; Wiz Pal game engine (Pet Dance): everything that touches the game window.
 ; Pixel offsets, colours, click points and timings are unchanged from 1.5.1, relative to the game window's
 ; outer top-left with the window at (0,0) and an 800x600 client area.
 #include <AutoItConstants.au3>
@@ -423,7 +423,7 @@ EndFunc
 Func _PD_FrontProgram()
 	Local $iPid = WinGetProcess("[ACTIVE]")
 	If $iPid = -1 Or $iPid = 0 Then Return "nothing"
-	If $iPid = @AutoItPID Then Return "Pet Dance Pal"
+	If $iPid = @AutoItPID Then Return "Wiz Pal"
 	Local $aList = ProcessList()
 	For $i = 1 To $aList[0][0]
 		If $aList[$i][1] = $iPid Then Return $aList[$i][0]

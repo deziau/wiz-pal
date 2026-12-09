@@ -1,13 +1,13 @@
 #Region ;**** Directives created by AutoIt3Wrapper_GUI ****
 #AutoIt3Wrapper_Icon=assets\icon.ico
-#AutoIt3Wrapper_Outfile_x64=PetDancePal.exe
+#AutoIt3Wrapper_Outfile_x64=WizPal.exe
 #AutoIt3Wrapper_UseX64=y
-#AutoIt3Wrapper_Res_Description=Pet Dance Pal
+#AutoIt3Wrapper_Res_Description=Wiz Pal
 #AutoIt3Wrapper_Res_Fileversion=2.0.0.0
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 
 #cs ----------------------------------------------------------------------------
- Pet Dance Pal 2.0 - a Pet Dance helper for Wizard101.
+ Wiz Pal 2.0 - helpers for Wizard101 (formerly Pet Dance Pal). Today: Pet Dance.
  Started as W101 PD Script by Austin Webber (originally by Zachary King), MIT licence.
  Game settings needed: resolution 800x600, UI size huge, texture detail high, hardware cursor on,
  brightness max, particles max, shadows on, classic mode on.
@@ -25,16 +25,16 @@
 
 Opt("GUIOnEventMode", 1)
 
-If _Singleton("PetDancePal", 1) = 0 Then
+If _Singleton("WizPal", 1) = 0 Then
 	WinActivate($PD_TITLE)
 	Exit
 EndIf
 
-Global Const $PD_INI = @ScriptDir & "\PetDancePal.ini"
-Global Const $PD_OLD_INI = @ScriptDir & "\PetDanceScript.ini"
+Global Const $PD_INI = @ScriptDir & "\WizPal.ini"
 Global $g_bDemo = ($CmdLine[0] >= 1 And $CmdLine[1] = "--demo")
 
-_PD_MigrateIni($PD_OLD_INI, $PD_INI)
+_PD_MigrateIni(@ScriptDir & "\PetDancePal.ini", $PD_INI) ; Pet Dance Pal 2.0 test builds
+_PD_MigrateIni(@ScriptDir & "\PetDanceScript.ini", $PD_INI) ; W101 PD Script 1.5 (no-op if the line above copied)
 Global $g_mSettings = _PD_LoadSettings($PD_INI)
 _PD_BuildPanel()
 _PD_PanelApply($g_mSettings)

@@ -1,4 +1,4 @@
-"""Checks the generated Pet Dance Pal art: every file the panel loads exists, at the right size and colours."""
+"""Checks the generated Wiz Pal art: every file the panel loads exists, at the right size and colours."""
 import os
 import sys
 

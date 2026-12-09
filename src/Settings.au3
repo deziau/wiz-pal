@@ -1,5 +1,5 @@
 #include-once
-; Pet Dance Pal settings: defaults, number checks, INI load/save, migration from PetDanceScript.ini.
+; Wiz Pal settings: defaults, number checks, INI load/save, migration from PetDancePal.ini / PetDanceScript.ini.
 ; INI keys under [Settings] match 1.5.x so migrating is a plain file copy.
 
 Global Const $PD_WORLD_KEYS[5] = ["WizardCity", "Krokotopia", "Marleybone", "Mooshu", "Dragonspyre"]
@@ -66,7 +66,7 @@ Func _PD_SaveSettings($sIni, $mSettings)
 	IniWrite($sIni, "LastRun", "Summary", $mSettings.LastRun)
 EndFunc
 
-; Copy the 1.5.x settings file across once, the first time Pet Dance Pal runs.
+; Copy an older settings file across once, the first time Wiz Pal runs.
 Func _PD_MigrateIni($sOldIni, $sNewIni)
 	If FileExists($sNewIni) Or Not FileExists($sOldIni) Then Return False
 	Return FileCopy($sOldIni, $sNewIni) = 1
