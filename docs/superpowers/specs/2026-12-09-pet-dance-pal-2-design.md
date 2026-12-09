@@ -4,7 +4,7 @@ Status: approved. **Renamed 2026-12-10 to "Wiz Pal"** (owner's choice, as hatch/
 
 ## Intent
 
-The owner (deziau) is taking over a five-year-old AutoIt tool, "W101 PD Script" (MIT, Austin Webber; originally Zachary King), that plays the Wizard101 Pet Dance minigame. They want it to become **their own tool**: a new name, a modern panel and original art, while crediting the original author. They also want the reliability problems found in the 1.5 reviews (Claude, Codex, Antigravity) fixed in the same release.
+The owner (deziau) is rebuilding their five-year-old AutoIt tool (version 1.5.1, MIT) that plays the Wizard101 Pet Dance minigame. They want it to become **their own tool**: a new name, a modern panel and original art, while crediting the original author. They also want the reliability problems found in the 1.5 reviews (Claude, Codex, Antigravity) fixed in the same release.
 
 Who it's for: the owner first, then anyone downloading it from the owner's GitHub releases.
 
@@ -14,7 +14,7 @@ Who it's for: the owner first, then anyone downloading it from the owner's GitHu
 2. Replace the 242×230 grey form and the popup progress bar with one modern panel (440×600) that sits beside the game and stays visible during a run.
 3. Show what the tool is doing: the arrows it read and is playing, the run state, results so far, and a log.
 4. Make runs safer: never type into the wrong window, never hang silently, stop after repeated failures.
-5. Credit the original author in the README; keep the MIT notice.
+5. Credit the project it was built on in the README; keep the MIT notice in LICENSE.
 
 ## Non-goals (for 2.0)
 
@@ -37,7 +37,7 @@ Who it's for: the owner first, then anyone downloading it from the owner's GitHu
 - Input is `Send`/`MouseClick` to the active window, so the game must be in front for every action.
 - Fonts: Segoe UI for all UI text, Consolas for the log (both on every Windows PC). No custom fonts.
 - Must fit beside an 800×600 game on a 1366×768 screen: panel is **440×600 outer size**.
-- MIT licence: keep `Copyright (c) 2021 Austin Webber`; add the owner's line for new work.
+- MIT licence: keep the existing copyright line in LICENSE (the licence requires it); add the owner's line for new work.
 
 ## Approaches considered
 
@@ -108,8 +108,8 @@ New in 2.0:
 ## Rename, credit and licence
 
 - Source becomes `PetDancePal.au3` (git rename, history kept); exe `PetDancePal.exe`; the old exe is removed from the repo, since releases carry it.
-- README retitled "Pet Dance Pal", with a description line "a Pet Dance helper for Wizard101" so it can be found, and a **Credits** section: "Pet Dance Pal started as [W101 PD Script](https://github.com/austinwebber/W101-PD-Script) by Austin Webber (originally by Zachary King). Thank you!" Old changelog entries stay under a "Before Pet Dance Pal" heading.
-- LICENSE: keep "Copyright (c) 2021 Austin Webber", add "Copyright (c) 2026 deziau".
+- README retitled "Pet Dance Pal", with a description line "a Pet Dance helper for Wizard101" so it can be found, and a short **Credits** section for the project it was built on (the only place it is named, besides the licence notice). Old changelog entries stay under an "Earlier versions" heading.
+- LICENSE: keep the existing copyright line, add "Copyright (c) 2026 deziau".
 - Unofficial-tool line in the README: not affiliated with or endorsed by KingsIsle Entertainment.
 
 ## Art

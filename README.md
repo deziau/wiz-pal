@@ -34,7 +34,7 @@ While running:
 - After **3 failed games in a row** it stops by itself, with the reason in the log.
 - Clicking the panel never takes focus from the game.
 
-**Advanced** shows Color Tolerance (default 15; raise it if arrows aren't being read). **Restore defaults** resets everything. In the log, **Details** adds the arrows read each round and **Copy** copies the log, handy when asking for help. Your choices are saved to `WizPal.ini` next to the exe; settings from Pet Dance Pal and W101 PD Script 1.5 are picked up automatically.
+**Advanced** shows Color Tolerance (default 15; raise it if arrows aren't being read). **Restore defaults** resets everything. In the log, **Details** adds the arrows read each round and **Copy** copies the log, handy when asking for help. Your choices are saved to `WizPal.ini` next to the exe; settings from Pet Dance Pal and version 1.5 are picked up automatically.
 
 ## Troubleshooting
 
@@ -59,7 +59,7 @@ Wiz Pal is an unofficial fan tool and is not affiliated with or endorsed by King
 - Stops after 3 failed games in a row, and never clicks on a screen it doesn't recognise.
 - Original art and app icon; settings carried over from 1.5.
 
-### Before Wiz Pal (W101 PD Script)
+### Earlier versions
 
 **1.5.1**
 - Pressing `q` stops instantly, even during waits, and no more keys or clicks are sent after it.
@@ -74,11 +74,9 @@ Wiz Pal is an unofficial fan tool and is not affiliated with or endorsed by King
 - Fixed a stray extra keypress at the end of rounds 3–6.
 - The run stops with a message instead of hanging when no arrows are detected.
 
-**1.4** and earlier: see the [original project](https://github.com/austinwebber/W101-PD-Script/releases).
-
 ## Credits
 
-Wiz Pal started as [W101 PD Script](https://github.com/austinwebber/W101-PD-Script) by Austin Webber (originally by Zachary King). Thank you!
+Wiz Pal is built on the pet dance script [W101 PD Script](https://github.com/austinwebber/W101-PD-Script) by Austin Webber and Zachary King, which it used as its starting point. Thank you! Their MIT copyright notice is kept in [LICENSE](LICENSE).
 
 ## Building from source
 

@@ -8,7 +8,6 @@
 
 #cs ----------------------------------------------------------------------------
  Wiz Pal 2.0 - helpers for Wizard101 (formerly Pet Dance Pal). Today: Pet Dance.
- Started as W101 PD Script by Austin Webber (originally by Zachary King), MIT licence.
  Game settings needed: resolution 800x600, UI size huge, texture detail high, hardware cursor on,
  brightness max, particles max, shadows on, classic mode on.
  Command line: --demo plays a simulated run that never touches the game.
@@ -34,7 +33,7 @@ Global Const $PD_INI = @ScriptDir & "\WizPal.ini"
 Global $g_bDemo = ($CmdLine[0] >= 1 And $CmdLine[1] = "--demo")
 
 _PD_MigrateIni(@ScriptDir & "\PetDancePal.ini", $PD_INI) ; Pet Dance Pal 2.0 test builds
-_PD_MigrateIni(@ScriptDir & "\PetDanceScript.ini", $PD_INI) ; W101 PD Script 1.5 (no-op if the line above copied)
+_PD_MigrateIni(@ScriptDir & "\PetDanceScript.ini", $PD_INI) ; version 1.5 settings file (no-op if the line above copied)
 Global $g_mSettings = _PD_LoadSettings($PD_INI)
 _PD_BuildPanel()
 _PD_PanelApply($g_mSettings)
