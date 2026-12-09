@@ -1,6 +1,7 @@
 #include-once
 ; Pet Dance Pal run-logic helpers. No game or GUI access: only arrays, maps, strings and a stoppable Sleep.
 
+Global Const $PD_GAME_WINDOW = "[CLASS:Wizard Graphical Client]"
 Global $g_bStopRequested = False ; set by Q, the Stop button, or tests
 
 ; Sleep that ends early when a stop is requested. Returns False if the run should stop.
