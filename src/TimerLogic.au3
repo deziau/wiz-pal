@@ -48,7 +48,7 @@ EndFunc
 Func _TMR_Wording($iNow, $iDue)
 	Local $iLeft = $iDue - $iNow
 	If $iLeft <= 0 Then Return "ready"
-	If $iLeft < 3600 Then Return Ceiling($iLeft / 60) & " min"
+	If Ceiling($iLeft / 60) < 60 Then Return Ceiling($iLeft / 60) & " min"
 	Local $sNow = _DateAdd("s", $iNow, "1970/01/01 00:00:00")
 	Local $sDue = _DateAdd("s", $iDue, "1970/01/01 00:00:00")
 	Local $sClock = StringMid($sDue, 12, 5)
@@ -76,7 +76,7 @@ EndFunc
 Func _TMR_Save($sIni, $aT)
 	IniDelete($sIni, "Timers")
 	For $i = 0 To UBound($aT) - 1
-		IniWrite($sIni, "Timers", $i + 1, $aT[$i][0] & "|" & StringReplace($aT[$i][1], "|", "/") & "|" & $aT[$i][2] & "|" & $aT[$i][3])
+		IniWrite($sIni, "Timers", $i + 1, $aT[$i][0] & "|" & StringRegExpReplace($aT[$i][1], "[\r\n|]", " ") & "|" & $aT[$i][2] & "|" & $aT[$i][3])
 	Next
 EndFunc
 

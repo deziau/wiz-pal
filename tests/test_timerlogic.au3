@@ -25,6 +25,8 @@ _Assert(_TMR_Wording($iNow, $iNow + 230) = "4 min", "wording minutes round up")
 _Assert(_TMR_Wording($iNow, $iNow + 6 * 3600 + 40 * 60) = "18:40", "wording same day")
 _Assert(_TMR_Wording($iNow, _TMR_FromDate("2026/12/12 09:00:00")) = "Sat 09:00", "wording other day")
 _Assert(_TMR_Wording($iNow, $iNow - 5) = "ready", "wording ready")
+_Assert(_TMR_Wording($iNow, $iNow + 3599) = "12:59", "wording never says 60 min")
+_Assert(_TMR_Wording($iNow, $iNow + 3480) = "58 min", "wording 58 min")
 
 Local $a[3][4] = [["egg", "Late", $iNow + 900, 1], ["energy", "Energy", $iNow + 100, 0], ["plant", "Rose", $iNow + 500, 0]]
 Local $s = _TMR_Sort($a)
@@ -39,6 +41,12 @@ Local $r = _TMR_Load($sIni)
 _Assert(UBound($r) = 3 And UBound($r, 2) = 4, "load shape")
 _Assert($r[0][0] = "egg" And $r[0][1] = "Late" And $r[0][2] = $iNow + 900 And $r[0][3] = 1, "load row 1")
 _Assert($r[1][0] = "energy" And $r[2][1] = "Rose" And $r[2][2] = $iNow + 500, "load rows 2-3")
+
+Local $a2[1][4] = [["custom", "Two" & @CRLF & "lines|pipe", $iNow + 60, 0]]
+_TMR_Save($sIni, $a2)
+$r = _TMR_Load($sIni)
+_Assert(UBound($r) = 1 And $r[0][1] = "Two  lines pipe" And $r[0][2] = $iNow + 60, "CRLF and pipe label round-trips as one row")
+_TMR_Save($sIni, $a)
 
 Local $m = _TMR_Load($sDir & "\missing.ini")
 _Assert(UBound($m) = 0 And UBound($m, 2) = 4, "missing ini gives empty array")
