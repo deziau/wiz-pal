@@ -1,0 +1,208 @@
+<style>
+.trio{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;align-items:flex-start;background:#d9d6df;padding:22px 10px;border-radius:12px}
+.cap{font-family:"Segoe UI",sans-serif;font-size:13px;color:#3c3a44;margin:0 0 8px;text-align:center}
+.ico{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.win{width:440px;height:600px;display:flex;flex-direction:column;background:#F7FAF8;color:#1D2B2E;border-radius:8px;font-family:"Segoe UI",system-ui,sans-serif;font-size:13px;box-shadow:0 10px 30px rgba(20,10,40,.35);overflow:hidden}
+.tb{display:flex;align-items:center;height:28px;padding:0 8px;font-size:12px;background:#E6EEEB;color:#4d6166;flex:none}
+.tb span{flex:1}.tb i{font-style:normal;opacity:.7;padding:0 6px}
+.hd{display:flex;align-items:center;gap:9px;padding:9px 16px 2px;flex:none}
+.logo{width:30px;height:30px;border-radius:8px;background:#0F3B3A;color:#F5B83D;display:grid;place-items:center}
+.logo .ico{width:20px;height:20px}
+.hd h4{font-family:"Segoe UI",sans-serif;font-weight:700;font-size:19px;margin:0;color:#0F3B3A}
+.hd .v{font-size:11px;color:#6b7d81;margin-left:-3px;align-self:flex-end;padding-bottom:3px}
+.gs{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11.5px;color:#2f4a4e}
+.dot{width:8px;height:8px;border-radius:50%;background:#3aa76d}.dot.warn{background:#F5B83D}.dot.bad{background:#d0533f}
+.snap{border:1px solid #c9d6d2;border-radius:6px;padding:1px 7px;background:#fff;font-size:11px;color:#0F3B3A}
+.floor{margin:7px 16px 9px;background:#0F3B3A;border-radius:11px;padding:9px 12px 10px;color:#cfe9e3;flex:none}
+.floor.paused{background:#5a4a12}
+.top{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;margin-bottom:7px}
+.top b{color:#fff;font-size:14px}
+.tally{font-size:12px;color:#cfe9e3}.tally .ok{color:#7FD1C3;font-weight:700}.tally .bad{color:#ffb4a6;font-weight:700}
+.phase{display:inline-block;background:#164d4b;color:#7FD1C3;border-radius:10px;padding:0 7px;font-size:11px;margin-left:6px}
+.seq{display:flex;gap:6px}
+.step{width:42px;height:42px;border-radius:8px;background:#164d4b;display:grid;place-items:center;color:#7FD1C3}
+.step .ico{width:24px;height:24px;stroke-width:2.4}
+.step.done{background:#7FD1C3;color:#0F3B3A}.step.now{background:#F5B83D;color:#0F3B3A;outline:3px solid #F5B83D55}
+.step.empty{background:transparent;border:2px dashed #2b6461}
+.paused .step{background:#6e5c1c;color:#e9d9a0}.paused .step.empty{background:transparent;border-color:#8a7426}
+.banner{background:#F5B83D;color:#3a2f08;border-radius:7px;padding:6px 9px;font-size:12px;font-weight:600;margin-bottom:8px}
+.banner span{font-weight:400}
+.bar{height:4px;border-radius:2px;background:#164d4b;margin-top:8px;overflow:hidden}.bar div{height:100%;background:#F5B83D}
+.paused .bar{background:#6e5c1c}
+.bd{padding:0 16px 12px;display:flex;flex-direction:column;flex:1;min-height:0}
+.lbl{font-size:12px;color:#4d6166;margin:0 0 5px;font-weight:600;display:flex;justify-content:space-between}
+.lbl small{font-weight:400}
+.worlds{display:flex;justify-content:space-between;margin-bottom:9px}
+.w{display:flex;flex-direction:column;align-items:center;gap:3px;width:74px;font-size:11px;color:#6b7d81}
+.med{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2px solid #c9d6d2;color:#8aa09b;position:relative}
+.med .ico{width:24px;height:24px}
+.w.on{color:#0F3B3A;font-weight:600}.w.on .med{border-color:#0F3B3A;background:#0F3B3A;color:#F5B83D}
+.w.on .med:before{content:"✓";position:absolute;right:-4px;bottom:-3px;width:15px;height:15px;border-radius:50%;background:#7FD1C3;color:#0F3B3A;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid #F7FAF8;line-height:1}
+.w.now .med:after,.seg .now:after{content:"";position:absolute;right:-3px;top:-3px;width:11px;height:11px;border-radius:50%;background:#F5B83D;border:2px solid #F7FAF8}
+.seg{display:flex;border:1px solid #c9d6d2;border-radius:8px;margin-bottom:9px}
+.seg div{flex:1;text-align:center;padding:4px 0;border-left:1px solid #c9d6d2;font-weight:600;color:#4d6166;background:#fff;position:relative}
+.seg div:first-child{border-left:0;border-radius:7px 0 0 7px}.seg div:last-child{border-radius:0 7px 7px 0}
+.seg .on{background:#F5B83D;color:#0F3B3A}
+.row{display:flex;gap:8px;margin-bottom:6px;align-items:stretch}
+.fld{flex:1;border:1px solid #c9d6d2;border-radius:8px;padding:3px 9px;background:#fff}
+.fld small{display:block;color:#4d6166;font-size:11px}.fld b{font-size:14px}
+.adv{font-size:11.5px;color:#0F3B3A;margin:0 0 8px;display:flex;gap:12px}
+.adv u{text-decoration:none;border-bottom:1px dotted #0F3B3A}
+.go{background:#0F3B3A;color:#fff;text-align:center;padding:8px;border-radius:9px;font-weight:700;font-size:15px;flex:none}
+.go.stop{background:#F5B83D;color:#0F3B3A}
+.go small{display:block;font-weight:400;font-size:11px;opacity:.8}
+.loghd{display:flex;justify-content:space-between;font-size:11.5px;color:#4d6166;margin:8px 0 4px;font-weight:600}
+.loghd span{font-weight:400}.loghd u{text-decoration:none;color:#0F3B3A;border:1px solid #c9d6d2;border-radius:5px;padding:0 6px;background:#fff;margin-left:4px}
+.log{background:#132c2b;border-radius:8px;padding:6px 9px;font-family:Consolas,"Cascadia Mono",monospace;font-size:11.2px;line-height:1.5;color:#a9cfc7;flex:1;min-height:0;overflow:hidden}
+.log .ok{color:#7FD1C3}.log .warn{color:#F5B83D}.log .bad{color:#ffb4a6}.log .dim{color:#5f8a84}
+.lock{opacity:.5}
+.note{font-family:"Segoe UI",sans-serif;font-size:12px;color:#3c3a44;max-width:440px;margin:8px auto 0;text-align:left}
+</style>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="wc" viewBox="0 0 24 24"><path d="M12 2.5 7.5 9h9z"/><path d="M8.5 9v12h7V9"/><path d="M10.8 21v-3a1.2 1.2 0 0 1 2.4 0v3"/><path d="M11 12.5h2"/></symbol>
+  <symbol id="kt" viewBox="0 0 24 24"><path d="M2.5 20 11 7l8.5 13z"/><path d="M11 7l2.5 13"/><circle cx="18.5" cy="5.5" r="2.2"/></symbol>
+  <symbol id="mb" viewBox="0 0 24 24"><circle cx="12" cy="12.5" r="8"/><path d="M12 8.5v4l3 2"/><path d="M12 3v1.2M20.5 12.5h-1.2M12 22v-1.2M3.5 12.5h1.2"/></symbol>
+  <symbol id="ms" viewBox="0 0 24 24"><path d="M12 2v3"/><path d="M4.5 9.5Q12 4 19.5 9.5"/><path d="M7 9.5v3M17 9.5v3"/><path d="M3 15Q12 9.5 21 15"/><path d="M7 15v6h10v-6"/></symbol>
+  <symbol id="ds" viewBox="0 0 24 24"><path d="M12 2.5c3 4 6 6 6 11a6 6 0 0 1-12 0c0-3.5 2.5-5 3-8 1 2 2 2.5 3-3z"/><path d="M12 13c1.5 1.5 2.2 3.2 0 5.5-2.2-2.3-1.5-4 0-5.5z"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="dn" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="lt" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="rt" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="diamond" viewBox="0 0 24 24"><path d="M12 2.5 7.5 7h9zM12 21.5 7.5 17h9zM2.5 12 7 7.5v9zM21.5 12 17 7.5v9z"/><circle cx="12" cy="12" r="2.2"/></symbol>
+<symbol id="pal" viewBox="0 0 24 24"><ellipse cx="12" cy="14.6" rx="3.6" ry="3.1" fill="currentColor" stroke="none"/><circle cx="7.6" cy="10" r="1.55" fill="currentColor" stroke="none"/><circle cx="10.4" cy="7.4" r="1.55" fill="currentColor" stroke="none"/><circle cx="13.6" cy="7.4" r="1.55" fill="currentColor" stroke="none"/><circle cx="16.4" cy="10" r="1.55" fill="currentColor" stroke="none"/><path d="M10.6 2.6 12 1.2l1.4 1.4M10.6 21.4 12 22.8l1.4-1.4M2.6 10.6 1.2 12l1.4 1.4M21.4 10.6 22.8 12l-1.4 1.4" stroke-width="1.5"/></symbol>
+</svg>
+
+<h2>Pet Dance Pal 2.0</h2>
+<p class="subtitle">Each window below is drawn at its real size (440 × 600). Left to right: ready to start, mid-run, and paused because you clicked away from the game. Icon: the wizard hat (Higgsfield Hat 4).</p>
+
+<div class="trio">
+
+<div>
+<p class="cap">Ready</p>
+<div class="win">
+  <div class="tb"><span>Pet Dance Pal 2.0</span><i>–</i><i>✕</i></div>
+  <div class="hd"><img src="../../../assets/icon.svg" width="30" height="30" alt="" style="border-radius:7px"><h4>Pet Dance Pal</h4><span class="v">2.0</span>
+    <div class="gs"><span class="dot"></span>Game ready, 800×600</div></div>
+  <div class="floor">
+    <div class="top"><span>Stand on the dance spiral in game, then press Start.</span></div>
+    <div class="seq" style="opacity:.6"><div class="step empty"></div><div class="step empty"></div><div class="step empty"></div><div class="step empty"></div><div class="step empty"></div><div class="step empty"></div><div class="step empty"></div></div>
+  </div>
+  <div class="bd">
+    <p class="lbl">Where to dance <small>takes turns between the ones you pick</small></p>
+    <div class="worlds">
+      <div class="w on"><div class="med"><svg class="ico"><use href="#wc"/></svg></div>Wizard City</div>
+      <div class="w on"><div class="med"><svg class="ico"><use href="#kt"/></svg></div>Krokotopia</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#mb"/></svg></div>Marleybone</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#ms"/></svg></div>MooShu</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#ds"/></svg></div>Dragonspyre</div>
+    </div>
+    <p class="lbl">Snack slots to feed <small>none picked = no feeding</small></p>
+    <div class="seg"><div class="on">1</div><div>2</div><div class="on">3</div><div>4</div><div>5</div></div>
+    <div class="row">
+      <div class="fld"><small>Games</small><b>10</b></div>
+      <div class="fld"><small>Load wait (ms)</small><b>4500</b></div>
+    </div>
+    <div class="adv"><u>▸ Advanced (tolerance 15)</u><u>Restore defaults</u></div>
+    <div class="go">Start dancing</div>
+    <div class="loghd">Log <span><u>Details</u><u>Copy</u></span></div>
+    <div class="log">
+      <div class="dim">Settings loaded. Q stops an active run.</div>
+      <div class="dim">Last run (yesterday 21:40): 10 of 10 done, 0 failed.</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div>
+<p class="cap">Mid-run</p>
+<div class="win">
+  <div class="tb"><span>Pet Dance Pal 2.0</span><i>–</i><i>✕</i></div>
+  <div class="hd"><img src="../../../assets/icon.svg" width="30" height="30" alt="" style="border-radius:7px"><h4>Pet Dance Pal</h4><span class="v">2.0</span>
+    <div class="gs"><span class="dot"></span>Game in front</div></div>
+  <div class="floor">
+    <div class="top"><span>Game <b>3</b> of 10, Wizard City <span class="phase">playing round 4</span></span><span class="tally"><span class="ok">2 done</span>, <span class="bad">0 failed</span></span></div>
+    <div class="seq">
+      <div class="step done"><svg class="ico"><use href="#up"/></svg></div>
+      <div class="step done"><svg class="ico"><use href="#lt"/></svg></div>
+      <div class="step done"><svg class="ico"><use href="#lt"/></svg></div>
+      <div class="step now"><svg class="ico"><use href="#dn"/></svg></div>
+      <div class="step"><svg class="ico"><use href="#rt"/></svg></div>
+      <div class="step empty"></div><div class="step empty"></div>
+    </div>
+    <div class="bar"><div style="width:26%"></div></div>
+  </div>
+  <div class="bd">
+    <p class="lbl">Where to dance <small>locked while running</small></p>
+    <div class="worlds lock">
+      <div class="w on now"><div class="med"><svg class="ico"><use href="#wc"/></svg></div>Wizard City</div>
+      <div class="w on"><div class="med"><svg class="ico"><use href="#kt"/></svg></div>Krokotopia</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#mb"/></svg></div>Marleybone</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#ms"/></svg></div>MooShu</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#ds"/></svg></div>Dragonspyre</div>
+    </div>
+    <p class="lbl">Snack slots to feed <small>dot = fed after this game</small></p>
+    <div class="seg lock"><div class="on now">1</div><div>2</div><div class="on">3</div><div>4</div><div>5</div></div>
+    <div class="row lock">
+      <div class="fld"><small>Games</small><b>10</b></div>
+      <div class="fld"><small>Load wait (ms)</small><b>4500</b></div>
+    </div>
+    <div class="adv lock"><u>▸ Advanced (tolerance 15)</u></div>
+    <div class="go stop">Stop<small>or press Q</small></div>
+    <div class="loghd">Log <span><u>Details</u><u>Copy</u></span></div>
+    <div class="log">
+      <div>21:04 Game 1, Wizard City: <span class="ok">done</span>, fed snack 1</div>
+      <div>21:05 Game 2, Krokotopia: <span class="ok">done</span>, fed snack 3</div>
+      <div>21:06 Game 3, Wizard City: dancing…</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div>
+<p class="cap">Paused (you clicked away)</p>
+<div class="win">
+  <div class="tb"><span>Pet Dance Pal 2.0</span><i>–</i><i>✕</i></div>
+  <div class="hd"><img src="../../../assets/icon.svg" width="30" height="30" alt="" style="border-radius:7px"><h4>Pet Dance Pal</h4><span class="v">2.0</span>
+    <div class="gs"><span class="dot warn"></span>Game not in front</div></div>
+  <div class="floor paused">
+    <div class="banner">Paused in game 3 of 10. <span>Click the game window to carry on from the next round.</span></div>
+    <div class="seq">
+      <div class="step"><svg class="ico"><use href="#up"/></svg></div>
+      <div class="step"><svg class="ico"><use href="#lt"/></svg></div>
+      <div class="step"><svg class="ico"><use href="#lt"/></svg></div>
+      <div class="step"><svg class="ico"><use href="#dn"/></svg></div>
+      <div class="step"><svg class="ico"><use href="#rt"/></svg></div>
+      <div class="step empty"></div><div class="step empty"></div>
+    </div>
+    <div class="bar"><div style="width:26%"></div></div>
+  </div>
+  <div class="bd">
+    <p class="lbl">Where to dance <small>locked while running</small></p>
+    <div class="worlds lock">
+      <div class="w on now"><div class="med"><svg class="ico"><use href="#wc"/></svg></div>Wizard City</div>
+      <div class="w on"><div class="med"><svg class="ico"><use href="#kt"/></svg></div>Krokotopia</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#mb"/></svg></div>Marleybone</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#ms"/></svg></div>MooShu</div>
+      <div class="w"><div class="med"><svg class="ico"><use href="#ds"/></svg></div>Dragonspyre</div>
+    </div>
+    <p class="lbl">Snack slots to feed</p>
+    <div class="seg lock"><div class="on now">1</div><div>2</div><div class="on">3</div><div>4</div><div>5</div></div>
+    <div class="row lock">
+      <div class="fld"><small>Games</small><b>10</b></div>
+      <div class="fld"><small>Load wait (ms)</small><b>4500</b></div>
+    </div>
+    <div class="adv lock"><u>▸ Advanced (tolerance 15)</u></div>
+    <div class="go stop">Stop<small>or press Q</small></div>
+    <div class="loghd">Log <span><u>Details</u><u>Copy</u></span></div>
+    <div class="log">
+      <div>21:05 Game 2, Krokotopia: <span class="ok">done</span>, fed snack 3</div>
+      <div>21:06 Game 3, Wizard City: dancing…</div>
+      <div class="warn">21:06 Paused: game not in front (round 4)</div>
+    </div>
+  </div>
+</div>
+</div>
+
+</div>
+<p class="note">Not shown: the chime when a run finishes or stalls, the auto-stop after 3 failed games in a row (logged in red with the reason), and the "Snap game" button that appears beside the game status when the window is the wrong size or position.</p>
