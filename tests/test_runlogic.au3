@@ -62,6 +62,8 @@ _Assert(_PD_AfterGame($ta, "failed", True) = "autostop", "third failure in a row
 Local $tb = _PD_NewTally()
 _Assert(_PD_AfterGame($tb, "failed", True) = "continue", "failed but screen recognised -> continue")
 _Assert(_PD_AfterGame($tb, "stopped", True) = "stop" And $tb.Stopped = 1, "stopped -> stop")
+Local $td = _PD_NewTally()
+_Assert(_PD_AfterGame($td, "lost", True) = "continue" And $td.Failed = 1, "lost on Try harder (flow finished) -> counts failed, continue")
 Local $tc = _PD_NewTally()
 _Assert(_PD_AfterGame($tc, "blocked", True) = "blocked-stop" And $tc.Failed = 1, "blocked (e.g. a window in the way) -> stop now even on a known screen")
 

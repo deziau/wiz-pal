@@ -81,7 +81,11 @@ Func _PD_RunGames($m, ByRef $mTally)
 			$sOutcome = "blocked"
 		ElseIf $sOutcome = "interrupted" Then
 			$sReason = "interrupted"
+		ElseIf $sOutcome = "lost" Then
+			$sReason = "the pet didn't improve"
 		EndIf
+		; seen in game: a game being closed shows black while it shuts down, so a failure may really be a close
+		If ($sOutcome = "failed" Or $sOutcome = "blocked") And WinWaitClose($g_hGame, "", 2) Then Return "Wizard101 was closed"
 		Switch $sOutcome
 			Case "done"
 				_PD_Log("Game " & $g & ", " & $g_sShowWorld & ": done" & $sSnackNote)
@@ -110,7 +114,8 @@ Func _PD_RunGames($m, ByRef $mTally)
 	Return ""
 EndFunc
 
-; One game. Returns "done" | "interrupted" | "stopped" | "closed" | "failed:<reason>" | "blocked:<reason>".
+; One game. Returns "done" | "interrupted" | "lost" (game flow finished on "Try harder!") | "stopped" | "closed"
+;   | "failed:<reason>" | "blocked:<reason>".
 Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	Local $aNone[0], $aArrows[0], $bInterrupted = False, $r
 	Local $aLoc = [$PD_LOCATION_X[$iWorld], 490], $aPlay = [627, 588], $aNext = [620, 588], $aExit = [184, 588]
@@ -168,12 +173,14 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	WEnd
 
 	_PD_Show("Waiting for results", $aArrows, UBound($aArrows), $PD_ROUNDS)
-	Switch _PD_AwaitScreen("results", 10000, 2500)
+	Local $bLost = False
+	Switch _PD_AwaitScreen("results|fail", 10000, 2500)
 		Case "stopped"
 			Return "stopped"
 		Case "timeout"
 			Return "failed:results screen didn't appear"
 		Case "seen"
+			$bLost = _PD_ScreenSeen("fail") ; "Try harder! Your pet has not improved"
 			If Not _PD_Wait(400) Then Return "stopped" ; the results panel fades in
 	EndSwitch
 	$r = _PD_GameInput("click", $aNext)
@@ -205,7 +212,9 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 				Return "failed:didn't get back to the dance spiral"
 		EndSwitch
 	EndIf
-	Return $bInterrupted ? "interrupted" : "done"
+	If $bInterrupted Then Return "interrupted"
+	If $bLost Then Return "lost"
+	Return "done"
 EndFunc
 
 ; Reads one sequence into $aArrows: $iExpected arrows, or (0) until the game goes quiet - see _PD_SequenceDone.
@@ -223,7 +232,7 @@ Func _PD_ReadArrows($iRound, $iExpected, ByRef $aArrows)
 			Return "paused"
 		EndIf
 		If TimerDiff($t) > $PD_MOVE_TIMEOUT Then Return "timeout"
-		If _PD_ScreenSeen("results") Then Return "results" ; the game ended: its text must never be read as arrows
+		If _PD_ScreenSeen("results|fail") Then Return "results" ; the game ended: its text must never be read as arrows
 		Local $sDir = _PD_ArrowNow()
 		If $sDir <> "" Then
 			ReDim $aRead[UBound($aRead) + 1]
