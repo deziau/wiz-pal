@@ -38,6 +38,13 @@ Your choices are saved to `PetDanceScript.ini` next to the exe, so they are alre
 
 ## Changelog
 
+**1.5.1**
+- Pressing `q` now stops instantly, even during waits, and no more keys or clicks are sent after it.
+- Works if Wizard101 is minimised: it's restored and brought to the front before the run starts.
+- The progress window sits beside the game (or below it on small screens) so it never covers a button the tool clicks.
+- Messages now always appear on top, and the run stops cleanly if the game is closed mid-run.
+- Games and Lag-o-meter only accept digits, so `4,500` can't be misread as 4 ms. Bad tolerance values reset to 15.
+
 **1.5**
 - Settings are remembered between launches.
 - `q` stops the run and returns to the panel instead of closing the app, and only works while a run is going.

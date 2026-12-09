@@ -77,9 +77,9 @@ Global $S2 = GUICtrlCreateCheckbox("Snack 2", 152, 40, 57, 17)
 Global $S3 = GUICtrlCreateCheckbox("Snack 3", 152, 56, 57, 17)
 Global $S4 = GUICtrlCreateCheckbox("Snack 4", 152, 72, 57, 17)
 Global $S5 = GUICtrlCreateCheckbox("Snack 5", 152, 88, 57, 17)
-Global $Games = GUICtrlCreateInput("", 8, 138, 89, 21)
+Global $Games = GUICtrlCreateInput("", 8, 138, 89, 21, BitOR($ES_AUTOHSCROLL, $ES_NUMBER))
 GUICtrlSetTip(-1, "Amount of Games")
-Global $Lagometer = GUICtrlCreateInput("4500",8,177,89,21)
+Global $Lagometer = GUICtrlCreateInput("4500",8,177,89,21, BitOR($ES_AUTOHSCROLL, $ES_NUMBER))
 GUICtrlSetBkColor(-1, 0xFFFFFF)
 GUICtrlSetTip(-1, "Milliseconds to wait for loading after each game")
 Global $Label2 = GUICtrlCreateLabel("Amount of Games:", 8, 120, 91, 17)
@@ -104,6 +104,7 @@ While 1
 		Case $GUI_EVENT_CLOSE
 			Exit
 		Case $Start ;Gather data entered from GUI and launch program
+			_FixInputs()
 			_SaveSettings()
 			Global $LocationsArray[5] = []
 			Global $SnacksArray[5] = []
@@ -170,9 +171,7 @@ While 1
 			Else
 				$SnacksArray[4] = 0
 			EndIf
-			If (GUICtrlRead($Lagometer)) Then
-				$LagTimer = Number(GUICtrlRead($Lagometer))
-			EndIf
+			$LagTimer = Number(GUICtrlRead($Lagometer))
 			;Handle if the user checks no boxes
 			Local $Amount1 = UBound($TempSnackCoords)
 			Local $Amount2 = UBound($TempLocationCoords)
@@ -186,13 +185,10 @@ While 1
 			EndIf
 
 			;Read Amount of Games
-			Global $numOfGames = GUICtrlRead($Games)
-			if ($numOfGames == "" Or $numOfGames < 1) Then
-				$numOfGames = 1
-			EndIf
+			Global $numOfGames = Number(GUICtrlRead($Games))
 
 			;Read Tolerance
-			Global $Tolerance = GUICtrlRead($comboBox)
+			Global $Tolerance = Number(GUICtrlRead($comboBox))
 
 			GUISetState(@SW_HIDE)
 			Dance()
@@ -207,26 +203,49 @@ Func Dance()
 	EndIf
 	$StopRequested = False
 	HotKeySet("q", "_Stop") ;Only bound while running, so 'q' works normally afterwards
-	ProgressOn("", "Amount of Games", "", -1, -1, $DLG_NOTITLE) ;Create Progress Bar
-	_RunGames()
+	Local $Result = String(_RunGames()) ;String() so a plain Return (0) can't match "timeout" in the Switch below
 	HotKeySet("q")
 	ProgressOff()
+	;Messages are shown only after the progress window is gone, so it can't cover them
+	Switch $Result
+		Case "timeout"
+			MsgBox($MB_ICONWARNING, "W101 PD", "No dance moves seen for " & $MoveTimeout / 1000 & " seconds, so the run was stopped." & @CRLF & @CRLF & _
+					"Check your game settings match the README, or try a higher Color Tolerance.")
+		Case "nofocus"
+			MsgBox($MB_ICONWARNING, "W101 PD", "Couldn't bring Wizard101 to the front. Click on the game window once, then press Start again.")
+		Case "closed"
+			MsgBox($MB_ICONWARNING, "W101 PD", "Wizard101 was closed, so the run was stopped.")
+	EndSwitch
 EndFunc
 
+;Plays the games. Returns "" when finished or stopped with 'q', otherwise a reason for Dance() to report.
 Func _RunGames()
-WinActivate($GameWindow)
+Local $hGame = WinGetHandle($GameWindow)
+If @error Then Return "closed"
+If BitAND(WinGetState($hGame), $WIN_STATE_MINIMIZED) Then WinSetState($hGame, "", @SW_RESTORE)
+WinActivate($hGame)
+If Not WinWaitActive($hGame, "", 5) Then Return "nofocus"
 Local $Loop = 1
-WinMove($GameWindow,"", 0, 0)
-Local $ClientPos = WinGetPos($GameWindow)
+WinMove($hGame,"", 0, 0)
+Local $ClientPos = WinGetPos($hGame)
+If @error Or Not IsArray($ClientPos) Then Return "closed"
+;Progress window goes beside the game (or below it on narrow screens) so it never sits over a button the script clicks
+Local $PX = $ClientPos[2] + 10, $PY = 0
+If $PX + 320 > @DesktopWidth Then
+	$PX = 0
+	$PY = $ClientPos[3] + 10
+EndIf
+ProgressOn("", "Amount of Games", "", $PX, $PY, $DLG_NOTITLE) ;Create Progress Bar
 Local $x = 0 ;Current index in $TempSnackCoords
 Local $y = 0 ;Current index in $TempLocationCoords
 While $Loop <= $numOfGames
-	If $StopRequested Then Return
+	If $StopRequested Then Return ""
+	If Not WinExists($hGame) Then Return "closed"
 	ConsoleWrite("$numOfGames: "&$numOfGames&@CRLF)
 	ConsoleWrite("$Loop: "&$Loop&@CRLF)
    ProgressSet(0, 0 & "%  (press 'q' to stop)", "Amount of Games: " & $Loop & "/" & $numOfGames) ;Progress Bar Update
    Send("x")
-   Sleep(300)
+   If Not _Wait(300) Then Return
    if ($y == UBound($TempLocationCoords)) Then ;Reset Index
 		$y = 0
    EndIf
@@ -234,7 +253,7 @@ While $Loop <= $numOfGames
    $y = $y + 1 ;Increment Index
    MouseClick("Left", $ClientPos[0] + 627, $ClientPos[1] + 588)
    ConsoleWrite("Game Starting... "&@CRLF)
-   Sleep(1590) ;Allow for page turn animation
+   If Not _Wait(1590) Then Return ;Allow for page turn animation
    For $Round = 2 to 6
 	  Local $MoveArray[7] ;Fresh each round; round 6 has 7 moves
 	  Local $Moves = 0
@@ -244,9 +263,7 @@ While $Loop <= $numOfGames
 		 If $StopRequested Then Return
 		 If TimerDiff($ReadTimer) > $MoveTimeout Then
 			ConsoleWrite(@CRLF & "No moves detected, stopping." & @CRLF)
-			MsgBox($MB_ICONWARNING, "W101 PD", "No dance moves seen for " & $MoveTimeout / 1000 & " seconds, so the run was stopped." & @CRLF & @CRLF & _
-					"Check your game settings match the README, or try a higher Color Tolerance.")
-			Return
+			Return "timeout"
 		 EndIf
 		 PixelSearch($ClientPos[0] + 404, $ClientPos[1] + 547, $ClientPos[0] + 404, $ClientPos[1] + 547, 0xCAC375, $Tolerance)
 		 If Not(@error) Then
@@ -283,9 +300,10 @@ While $Loop <= $numOfGames
 		 Sleep(10) ;Don't spin the CPU while waiting for the next arrow
 	  WEnd
 	  ;Execute Moves
-	  Sleep(500)
+	  If Not _Wait(500) Then Return
 	  ConsoleWrite(@CRLF)
 	  For $i = 0 to $Moves - 1
+		 If $StopRequested Then Return
 		 If $MoveArray[$i] == "Down" Then
 			ConsoleWrite("Sending Down, ")
 			Send("s")
@@ -306,10 +324,9 @@ While $Loop <= $numOfGames
 	  Next
 	  ProgressSet((($Round - 1) * 20), (($Round - 1) * 20) & "%  (press 'q' to stop)",  "Amount of Games: " & $Loop & "/" & $numOfGames)
    Next
-   Sleep(2500) ;Wait for loading
-   If $StopRequested Then Return
+   If Not _Wait(2500) Then Return ;Wait for loading
    MouseClick("Left", $ClientPos[0] + 620, $ClientPos[1] + 588) ;Next
-   Sleep(100)
+   If Not _Wait(100) Then Return
    if ($x == UBound($TempSnackCoords)) Then ;Reset Index
 		$x = 0
 	EndIf
@@ -321,7 +338,7 @@ While $Loop <= $numOfGames
 		MouseClick("Left", $ClientPos[0] + 620, $ClientPos[1] + 588);Feed Pet
 	EndIf
    MouseClick("Left", $ClientPos[0] + 184, $ClientPos[1] + 588) ;Exit
-   Sleep($LagTimer) ;Wait for loading
+   If Not _Wait($LagTimer) Then Return ;Wait for loading
    $Loop = $Loop + 1
 WEnd
 ProgressSet(100, "Done!", "Complete")
@@ -329,6 +346,26 @@ EndFunc
 
 Func _Stop()
 	$StopRequested = True ;Run stops at its next check and returns to the panel
+EndFunc
+
+;Sleep that ends early when 'q' is pressed. Returns False if the run should stop.
+Func _Wait($ms)
+	Local $t = TimerInit()
+	While TimerDiff($t) < $ms
+		If $StopRequested Then Return False
+		Sleep(50)
+	WEnd
+	Return Not $StopRequested
+EndFunc
+
+;Reset any box holding something that isn't a plain whole number (e.g. pasted "4,500"), so bad values are never used or saved
+Func _FixInputs()
+	Local $v = StringStripWS(GUICtrlRead($Games), 3)
+	GUICtrlSetData($Games, (StringIsDigit($v) And Number($v) >= 1) ? Number($v) : 1)
+	$v = StringStripWS(GUICtrlRead($Lagometer), 3)
+	GUICtrlSetData($Lagometer, StringIsDigit($v) ? Number($v) : 4500)
+	$v = StringStripWS(GUICtrlRead($comboBox), 3)
+	If Not StringIsDigit($v) Or Number($v) > 255 Then GUICtrlSetData($comboBox, "|10|15", "15")
 EndFunc
 
 Func _LoadSettings()
