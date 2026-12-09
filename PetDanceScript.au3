@@ -3,11 +3,6 @@
 #AutoIt3Wrapper_Outfile_x64=PetDanceScript.exe
 #AutoIt3Wrapper_UseX64=y
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
-#Region ;**** Directives created by AutoIt3Wrapper_GUI ****
-#AutoIt3Wrapper_Icon=C:\Users\Alec\Desktop\W101-PD-Script-1.4\W101.ico
-#AutoIt3Wrapper_Outfile_x64=PetDanceScript.exe
-#AutoIt3Wrapper_UseX64=y
-#EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 
 #cs ----------------------------------------------------------------------------
 
@@ -38,6 +33,12 @@
 #include <StaticConstants.au3>
 #include <WindowsConstants.au3>
 #include <AutoItConstants.au3>
+#include <MsgBoxConstants.au3>
+
+Global Const $GameWindow = "[CLASS:Wizard Graphical Client]"
+Global Const $MoveTimeout = 15000 ;ms with no arrow seen before giving up
+Global Const $IniFile = StringTrimRight(@ScriptFullPath, 4) & ".ini" ;PetDanceScript.ini next to the script/exe
+Global $StopRequested = False
 
 Global $LocationsArray[5] = []
 Global $SnacksArray[5] = []
@@ -77,9 +78,10 @@ Global $S3 = GUICtrlCreateCheckbox("Snack 3", 152, 56, 57, 17)
 Global $S4 = GUICtrlCreateCheckbox("Snack 4", 152, 72, 57, 17)
 Global $S5 = GUICtrlCreateCheckbox("Snack 5", 152, 88, 57, 17)
 Global $Games = GUICtrlCreateInput("", 8, 138, 89, 21)
+GUICtrlSetTip(-1, "Amount of Games")
 Global $Lagometer = GUICtrlCreateInput("4500",8,177,89,21)
 GUICtrlSetBkColor(-1, 0xFFFFFF)
-GUICtrlSetTip(-1, "Amount of Games")
+GUICtrlSetTip(-1, "Milliseconds to wait for loading after each game")
 Global $Label2 = GUICtrlCreateLabel("Amount of Games:", 8, 120, 91, 17)
 GUICtrlSetFont(-1, 8, 400, 4, "MS Sans Serif")
 Global $Label3 = GUICtrlCreateLabel("Color Tolerance:", 141, 120, 82, 17)
@@ -91,12 +93,18 @@ GUICtrlSetData(-1, "10|15", "15")
 GUISetState(@SW_SHOW)
 #EndRegion ### END Koda GUI section ###
 
+;Checkboxes saved to the INI file, with their key names
+Global $SettingChecks[10][2] = [[$WizardCity, "WizardCity"], [$Krokotopia, "Krokotopia"], [$Marleybone, "Marleybone"], _
+		[$Mooshu, "Mooshu"], [$Dragonspyre, "Dragonspyre"], [$S1, "Snack1"], [$S2, "Snack2"], [$S3, "Snack3"], [$S4, "Snack4"], [$S5, "Snack5"]]
+_LoadSettings()
+
 While 1
 	$nMsg = GUIGetMsg()
 	Switch $nMsg
 		Case $GUI_EVENT_CLOSE
 			Exit
 		Case $Start ;Gather data entered from GUI and launch program
+			_SaveSettings()
 			Global $LocationsArray[5] = []
 			Global $SnacksArray[5] = []
 			Global $TempSnackCoords[0] = []
@@ -193,18 +201,30 @@ While 1
 WEnd
 
 Func Dance()
-WinActivate("[CLASS:Wizard Graphical Client]")
-HotKeySet("q", "_Exit")
+	If Not WinExists($GameWindow) Then
+		MsgBox($MB_ICONWARNING, "W101 PD", "Wizard101 is not running. Open the game, stand on the Pet Dance spiral, then press Start.")
+		Return
+	EndIf
+	$StopRequested = False
+	HotKeySet("q", "_Stop") ;Only bound while running, so 'q' works normally afterwards
+	ProgressOn("", "Amount of Games", "", -1, -1, $DLG_NOTITLE) ;Create Progress Bar
+	_RunGames()
+	HotKeySet("q")
+	ProgressOff()
+EndFunc
+
+Func _RunGames()
+WinActivate($GameWindow)
 Local $Loop = 1
-WinMove("[CLASS:Wizard Graphical Client]","", 0, 0)
-Local $ClientPos = WinGetPos("[CLASS:Wizard Graphical Client]")
+WinMove($GameWindow,"", 0, 0)
+Local $ClientPos = WinGetPos($GameWindow)
 Local $x = 0 ;Current index in $TempSnackCoords
 Local $y = 0 ;Current index in $TempLocationCoords
-ProgressOn("", "Amount of Games", $DLG_NOTITLE) ;Create Progress Bar
 While $Loop <= $numOfGames
+	If $StopRequested Then Return
 	ConsoleWrite("$numOfGames: "&$numOfGames&@CRLF)
 	ConsoleWrite("$Loop: "&$Loop&@CRLF)
-   ProgressSet(0, 0 & "%  (press 'q' to quit)", "Amount of Games: " & $Loop & "/" & $numOfGames) ;Progress Bar Update
+   ProgressSet(0, 0 & "%  (press 'q' to stop)", "Amount of Games: " & $Loop & "/" & $numOfGames) ;Progress Bar Update
    Send("x")
    Sleep(300)
    if ($y == UBound($TempLocationCoords)) Then ;Reset Index
@@ -213,26 +233,36 @@ While $Loop <= $numOfGames
    MouseClick("Left", $ClientPos[0] + $TempLocationCoords[$y], $ClientPos[1] + 490) ;Begin Game
    $y = $y + 1 ;Increment Index
    MouseClick("Left", $ClientPos[0] + 627, $ClientPos[1] + 588)
-   Local $MoveArray[7] = []
    ConsoleWrite("Game Starting... "&@CRLF)
    Sleep(1590) ;Allow for page turn animation
    For $Round = 2 to 6
+	  Local $MoveArray[7] ;Fresh each round; round 6 has 7 moves
 	  Local $Moves = 0
+	  Local $ReadTimer = TimerInit()
 	  ;Get Moves
 	  While $Moves <= $Round
+		 If $StopRequested Then Return
+		 If TimerDiff($ReadTimer) > $MoveTimeout Then
+			ConsoleWrite(@CRLF & "No moves detected, stopping." & @CRLF)
+			MsgBox($MB_ICONWARNING, "W101 PD", "No dance moves seen for " & $MoveTimeout / 1000 & " seconds, so the run was stopped." & @CRLF & @CRLF & _
+					"Check your game settings match the README, or try a higher Color Tolerance.")
+			Return
+		 EndIf
 		 PixelSearch($ClientPos[0] + 404, $ClientPos[1] + 547, $ClientPos[0] + 404, $ClientPos[1] + 547, 0xCAC375, $Tolerance)
 		 If Not(@error) Then
 			;Up or Down
 			PixelSearch($ClientPos[0] + 404, $ClientPos[1] + 580, $ClientPos[0] + 404, $ClientPos[1] + 580, 0x877710, $Tolerance)
 			If Not(@Error) Then
 			   ConsoleWrite("UP, ")
-			   _ArrayInsert($MoveArray, $Moves, "Up")
+			   $MoveArray[$Moves] = "Up"
 			Else
 			   ConsoleWrite("DOWN, ")
-			   _ArrayInsert($MoveArray, $Moves, "Down")
+			   $MoveArray[$Moves] = "Down"
 			EndIf
 			$Moves = $Moves + 1
+			$ReadTimer = TimerInit()
 			Sleep(200)
+			ContinueLoop ;Re-check the move count before reading another arrow
 		 EndIf
 		 PixelSearch($ClientPos[0] + 393, $ClientPos[1] + 562, $ClientPos[0] + 393, $ClientPos[1] + 562, 0xCBBE33, $Tolerance)
 		 If Not(@error) Then
@@ -240,19 +270,22 @@ While $Loop <= $numOfGames
 			PixelSearch($ClientPos[0] + 425, $ClientPos[1] + 560, $ClientPos[0] + 425, $ClientPos[1] + 560, 0xC2B71C, $Tolerance)
 			If Not(@Error) Then
 			   ConsoleWrite("LEFT, ")
-			   _ArrayInsert($MoveArray, $Moves, "Left")
+			   $MoveArray[$Moves] = "Left"
 			Else
 			   ConsoleWrite("RIGHT, ")
-			   _ArrayInsert($MoveArray, $Moves, "Right")
+			   $MoveArray[$Moves] = "Right"
 			EndIf
 			$Moves = $Moves + 1
+			$ReadTimer = TimerInit()
 			Sleep(200)
+			ContinueLoop
 		 EndIf
+		 Sleep(10) ;Don't spin the CPU while waiting for the next arrow
 	  WEnd
 	  ;Execute Moves
 	  Sleep(500)
 	  ConsoleWrite(@CRLF)
-	  For $i = 0 to $Moves
+	  For $i = 0 to $Moves - 1
 		 If $MoveArray[$i] == "Down" Then
 			ConsoleWrite("Sending Down, ")
 			Send("s")
@@ -271,15 +304,15 @@ While $Loop <= $numOfGames
 			Sleep(250)
 		 EndIf
 	  Next
-	  ProgressSet((($Round - 1) * 20), (($Round - 1) * 20) & "%  (press 'q' to quit)",  "Amount of Games: " & $Loop & "/" & $numOfGames)
+	  ProgressSet((($Round - 1) * 20), (($Round - 1) * 20) & "%  (press 'q' to stop)",  "Amount of Games: " & $Loop & "/" & $numOfGames)
    Next
    Sleep(2500) ;Wait for loading
+   If $StopRequested Then Return
    MouseClick("Left", $ClientPos[0] + 620, $ClientPos[1] + 588) ;Next
    Sleep(100)
    if ($x == UBound($TempSnackCoords)) Then ;Reset Index
 		$x = 0
 	EndIf
-	#_ArrayDisplay($TempSnackCoords)
    ConsoleWrite($x)
 	if ($TempSnackCoords[0] <= 0) Then
 	Else
@@ -288,14 +321,33 @@ While $Loop <= $numOfGames
 		MouseClick("Left", $ClientPos[0] + 620, $ClientPos[1] + 588);Feed Pet
 	EndIf
    MouseClick("Left", $ClientPos[0] + 184, $ClientPos[1] + 588) ;Exit
-   $Loaded = False
    Sleep($LagTimer) ;Wait for loading
    $Loop = $Loop + 1
 WEnd
 ProgressSet(100, "Done!", "Complete")
-ProgressOff()
 EndFunc
 
-Func _Exit()
-   Exit
+Func _Stop()
+	$StopRequested = True ;Run stops at its next check and returns to the panel
+EndFunc
+
+Func _LoadSettings()
+	If Not FileExists($IniFile) Then Return
+	For $i = 0 To UBound($SettingChecks) - 1
+		GUICtrlSetState($SettingChecks[$i][0], (IniRead($IniFile, "Settings", $SettingChecks[$i][1], 0) = 1) ? $GUI_CHECKED : $GUI_UNCHECKED)
+	Next
+	GUICtrlSetData($Games, IniRead($IniFile, "Settings", "Games", ""))
+	GUICtrlSetData($Lagometer, IniRead($IniFile, "Settings", "LagTimer", "4500"))
+	Local $Tol = IniRead($IniFile, "Settings", "Tolerance", "15")
+	;Leading "|" replaces the list; add the saved value if the user typed a custom one
+	GUICtrlSetData($comboBox, "|10|15" & (($Tol = "10" Or $Tol = "15") ? "" : "|" & $Tol), $Tol)
+EndFunc
+
+Func _SaveSettings()
+	For $i = 0 To UBound($SettingChecks) - 1
+		IniWrite($IniFile, "Settings", $SettingChecks[$i][1], (GUICtrlRead($SettingChecks[$i][0]) = $GUI_CHECKED) ? 1 : 0)
+	Next
+	IniWrite($IniFile, "Settings", "Games", GUICtrlRead($Games))
+	IniWrite($IniFile, "Settings", "LagTimer", GUICtrlRead($Lagometer))
+	IniWrite($IniFile, "Settings", "Tolerance", GUICtrlRead($comboBox))
 EndFunc
