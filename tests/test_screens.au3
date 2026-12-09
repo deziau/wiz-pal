@@ -19,6 +19,9 @@ _PD_AddScreen("seen-test", 1, 1, $iNow, 0)
 _Assert(_PD_WaitScreen("seen-test", 500, 0) = "seen", "matching signature -> seen")
 _Assert(_PD_ScreenSeen("seen-test"), "screen seen check")
 
+_Assert(_PD_ScreenReport("seen-test") = "1,1 wanted " & Hex($iNow, 6) & " saw " & Hex($iNow, 6), "report shows wanted and seen colour")
+_Assert(_PD_ScreenReport("nothing-here") = "", "report empty for a screen without signature")
+
 _PD_AddScreen("never", 1, 1, BitXOR($iNow, 0x5A5A5A), 0)
 $t = TimerInit()
 _Assert(_PD_WaitScreen("never", 300, 0) = "timeout" And TimerDiff($t) >= 290, "non-matching signature -> timeout")

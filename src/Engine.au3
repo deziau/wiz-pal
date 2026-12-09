@@ -90,6 +90,7 @@ Func _PD_RunGames($m, ByRef $mTally)
 		EndSwitch
 		; No screen signatures are known before the in-game capture session, so after a real failure the
 		; engine can't tell which screen it is on: it stops rather than click where Next, Feed and Play overlap.
+		_PD_MouseAside()
 		Switch _PD_AfterGame($mTally, $sOutcome, _PD_ScreenSeen("world"))
 			Case "stop"
 				Return "stopped"
@@ -113,7 +114,7 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 	_PD_Show("Opening the dance", $aNone, -1, 0)
 	$r = _PD_GameInput("key", "x")
 	If $r <> "ok" Then Return $r
-	Switch _PD_WaitScreen("location", 5000, 300)
+	Switch _PD_AwaitScreen("location", 5000, 300)
 		Case "stopped"
 			Return "stopped"
 		Case "timeout"
@@ -163,7 +164,7 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 	Next
 
 	_PD_Show("Waiting for results", $aArrows, UBound($aArrows), $PD_ROUNDS)
-	Switch _PD_WaitScreen("results", 10000, 2500)
+	Switch _PD_AwaitScreen("results", 10000, 2500)
 		Case "stopped"
 			Return "stopped"
 		Case "timeout"
@@ -176,7 +177,7 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 	If Not _PD_Wait(100) Then Return "stopped"
 	If $iSnack >= 0 Then
 		_PD_Show("Feeding snack", $aArrows, UBound($aArrows), $PD_ROUNDS)
-		Switch _PD_WaitScreen("snacks", 5000, 0)
+		Switch _PD_AwaitScreen("snacks", 5000, 0)
 			Case "stopped"
 				Return "stopped"
 			Case "timeout"
@@ -197,7 +198,7 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $bFed)
 	_PD_Show("Loading", $aArrows, UBound($aArrows), $PD_ROUNDS)
 	If Not _PD_Wait($m.LagTimer) Then Return "stopped"
 	If _PD_HasScreen("world") Then
-		Switch _PD_WaitScreen("world", 20000, 0)
+		Switch _PD_AwaitScreen("world", 20000, 0)
 			Case "stopped"
 				Return "stopped"
 			Case "timeout"
@@ -260,6 +261,21 @@ Func _PD_WaitArrowGone($sDir)
 		Sleep(10)
 	WEnd
 	Return True
+EndFunc
+
+; A button under the cursor lights up and changes the pixels a screen check reads (seen in game: the cursor
+; rests on Feed after clicking Next), so park the cursor at the top centre of the game first. Only while the
+; game is in front, so the player's mouse is never moved while they're elsewhere.
+Func _PD_MouseAside()
+	If WinActive($g_hGame) Then MouseMove($g_aGamePos[0] + 400, $g_aGamePos[1] + 40, 0)
+EndFunc
+
+; _PD_WaitScreen with the cursor parked, and the signature pixels logged when the screen doesn't appear.
+Func _PD_AwaitScreen($sName, $iTimeoutMs, $iFallbackMs)
+	_PD_MouseAside()
+	Local $sResult = _PD_WaitScreen($sName, $iTimeoutMs, $iFallbackMs)
+	If $sResult = "timeout" Then _PD_Log("Screen check '" & $sName & "': " & _PD_ScreenReport($sName))
+	Return $sResult
 EndFunc
 
 Func _PD_PixelIs($x, $y, $iColour)

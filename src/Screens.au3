@@ -53,6 +53,18 @@ Func _PD_ScreenSeen($sName)
 	Return $bAny
 EndFunc
 
+; What each signature pixel of a screen shows right now, e.g. "618,592 wanted 666666 saw 6A5411; ...".
+; Logged when a screen check times out so a pasted log shows why.
+Func _PD_ScreenReport($sName)
+	Local $s = ""
+	For $i = 0 To UBound($g_aScreens) - 1
+		If $g_aScreens[$i][0] <> $sName Then ContinueLoop
+		Local $iSeen = PixelGetColor($g_aGamePos[0] + $g_aScreens[$i][1], $g_aGamePos[1] + $g_aScreens[$i][2])
+		$s &= ($s = "" ? "" : "; ") & $g_aScreens[$i][1] & "," & $g_aScreens[$i][2] & " wanted " & Hex($g_aScreens[$i][3], 6) & " saw " & Hex($iSeen, 6)
+	Next
+	Return $s
+EndFunc
+
 ; "seen" | "timeout" | "stopped" | "fallback" (no signature: waited $iFallbackMs instead)
 Func _PD_WaitScreen($sName, $iTimeoutMs, $iFallbackMs)
 	If Not _PD_HasScreen($sName) Then
