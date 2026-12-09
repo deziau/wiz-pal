@@ -65,6 +65,12 @@ _Assert(_PD_AfterGame($tb, "stopped", True) = "stop" And $tb.Stopped = 1, "stopp
 Local $tc = _PD_NewTally()
 _Assert(_PD_AfterGame($tc, "blocked", True) = "blocked-stop" And $tc.Failed = 1, "blocked (e.g. a window in the way) -> stop now even on a known screen")
 
+; when is a sequence of arrows finished? known count in normal play; after a mistake, when the game goes quiet
+_Assert(_PD_SequenceDone(3, 3, 0) And Not _PD_SequenceDone(2, 3, 5000), "known count: done at the count, not before")
+_Assert(Not _PD_SequenceDone(0, 0, 9000), "unknown count: no arrows yet is never done")
+_Assert(Not _PD_SequenceDone(4, 0, 1400) And _PD_SequenceDone(4, 0, 1500), "unknown count: done after 1.5 s quiet")
+_Assert(_PD_SequenceDone(7, 0, 0), "unknown count: 7 arrows is the longest sequence")
+
 ; stoppable wait
 $g_bStopRequested = False
 Local $hT = TimerInit()

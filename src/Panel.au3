@@ -435,7 +435,7 @@ Func _PD_PanelFloorPaused($iGame, $iTotal)
 		EndIf
 	Next
 	_PD_RepaintTiles()
-	GUICtrlSetData($g_idBanner, "Paused in game " & $iGame & " of " & $iTotal & ". This game is lost; click the game window and the run carries on with the next game.")
+	GUICtrlSetData($g_idBanner, "Paused in game " & $iGame & " of " & $iTotal & ". Click the game window to carry on (the missed round counts as a mistake).")
 	GUICtrlSetState($g_idBanner, $GUI_SHOW)
 EndFunc
 

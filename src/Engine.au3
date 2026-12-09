@@ -124,9 +124,14 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	If $r <> "ok" Then Return $r
 	If Not _PD_Wait(1590) Then Return "stopped" ; page turn animation
 
-	For $iRound = 1 To $PD_ROUNDS
-		Local $n = $iRound + 2
-		Local $sRead = _PD_ReadArrows($iRound, $n, $aArrows)
+	; Normal play: round r shows r+2 arrows. After a mistake (a pause mid-round) the game carries on but may
+	; repeat a round (seen in game), so from then on each sequence is read until the game goes quiet, and the
+	; game is played until its results screen shows (it ends with "Try harder!" after more mistakes).
+	Local $iRound = 0, $iMaxRounds = $PD_ROUNDS
+	While $iRound < $iMaxRounds
+		$iRound += 1
+		Local $iExpected = $bInterrupted ? 0 : $iRound + 2
+		Local $sRead = _PD_ReadArrows($iRound, $iExpected, $aArrows)
 		Switch $sRead
 			Case "stopped", "closed"
 				Return $sRead
@@ -134,11 +139,12 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 				Return $bInterrupted ? "failed:interrupted" : "failed:no arrows seen"
 			Case "results"
 				ExitLoop
-			Case "paused" ; seen in game: a missed round ends the game ("Try harder!"), so go to its results
+			Case "paused"
 				$bInterrupted = True
-				ExitLoop
+				$iMaxRounds = 12
+				ContinueLoop
 		EndSwitch
-		Local $sGlyphs = ""
+		Local $n = UBound($aArrows), $sGlyphs = ""
 		For $k = 0 To $n - 1
 			$sGlyphs &= " " & _PD_ArrowGlyph($aArrows[$k])
 		Next
@@ -149,16 +155,17 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 		For $k = 0 To $n - 1
 			_PD_Show("Playing round " & $iRound, $aArrows, $k, $iRound)
 			$r = _PD_GameInput("key", _PD_ArrowKey($aArrows[$k]), $iRound)
-			If $r = "paused" Then
-				$bInterrupted = True ; the round is missed, which ends the game
-				ExitLoop
-			EndIf
+			If $r = "paused" Then ExitLoop ; this round is missed; the game carries on
 			If $r <> "ok" Then Return $r
 			If Not _PD_Wait(250) Then Return "stopped"
 		Next
-		If $bInterrupted Then ExitLoop
+		If $r = "paused" Then
+			$bInterrupted = True
+			$iMaxRounds = 12
+			ContinueLoop
+		EndIf
 		_PD_Show("Playing round " & $iRound, $aArrows, $n, $iRound) ; whole round played
-	Next
+	WEnd
 
 	_PD_Show("Waiting for results", $aArrows, UBound($aArrows), $PD_ROUNDS)
 	Switch _PD_AwaitScreen("results", 10000, 2500)
@@ -201,12 +208,13 @@ Func _PD_PlayGame($m, $iWorld, $iSnack, ByRef $sSnackNote)
 	Return $bInterrupted ? "interrupted" : "done"
 EndFunc
 
-; Reads $n arrows into $aArrows. Returns "ok" | "timeout" | "stopped" | "closed" | "paused" | "results".
-Func _PD_ReadArrows($iRound, $n, ByRef $aArrows)
+; Reads one sequence into $aArrows: $iExpected arrows, or (0) until the game goes quiet - see _PD_SequenceDone.
+; Returns "ok" | "timeout" | "stopped" | "closed" | "paused" | "results".
+Func _PD_ReadArrows($iRound, $iExpected, ByRef $aArrows)
 	Local $aRead[0], $t = TimerInit()
 	$aArrows = $aRead
 	_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
-	While UBound($aRead) < $n
+	While Not _PD_SequenceDone(UBound($aRead), $iExpected, TimerDiff($t))
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
 		If Not WinActive($g_hGame) Then ; pixels of a covered game can't be trusted, and arrows shown now are missed
@@ -224,7 +232,14 @@ Func _PD_ReadArrows($iRound, $n, ByRef $aArrows)
 			_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
 			$t = TimerInit()
 			If $PD_ARROW_GAP_WAIT Then
-				If Not _PD_WaitArrowGone($sDir) Then Return "stopped"
+				Switch _PD_WaitArrowGone($sDir)
+					Case "stopped"
+						Return "stopped"
+					Case "stuck" ; not a dance arrow (they flash for 0.1-0.2 s): e.g. the yellow text of a results screen
+						ReDim $aRead[UBound($aRead) - 1]
+						$aArrows = $aRead
+						Return "results"
+				EndSwitch
 			ElseIf Not _PD_Wait(200) Then
 				Return "stopped"
 			EndIf
@@ -299,17 +314,19 @@ Func _PD_ArrowNow()
 	Return ""
 EndFunc
 
-; Waits (up to 1.5 s) for the arrow's indicator pixel to go away, so one arrow is never counted twice.
+; Waits for the arrow's indicator pixel to go dark, so one arrow is never counted twice.
+; Returns "gone" | "stopped" | "stuck" (still lit after 1.5 s: a real arrow flashes for 0.1-0.2 s, so this is
+; something else on screen, e.g. a results screen's yellow text).
 Func _PD_WaitArrowGone($sDir)
 	Local $x = $g_aGamePos[0], $y = $g_aGamePos[1], $t = TimerInit()
 	Local $bUpDown = ($sDir = "Up" Or $sDir = "Down")
 	While TimerDiff($t) < 1500
-		If $g_bStopRequested Then Return False
-		If $bUpDown And Not _PD_PixelIs($x + 404, $y + 547, 0xCAC375) Then Return True
-		If Not $bUpDown And Not _PD_PixelIs($x + 393, $y + 562, 0xCBBE33) Then Return True
+		If $g_bStopRequested Then Return "stopped"
+		If $bUpDown And Not _PD_PixelIs($x + 404, $y + 547, 0xCAC375) Then Return "gone"
+		If Not $bUpDown And Not _PD_PixelIs($x + 393, $y + 562, 0xCBBE33) Then Return "gone"
 		Sleep(10)
 	WEnd
-	Return True
+	Return "stuck"
 EndFunc
 
 ; A button under the cursor lights up and changes the pixels a screen check reads (seen in game: the cursor

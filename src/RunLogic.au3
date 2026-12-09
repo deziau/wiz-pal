@@ -86,6 +86,16 @@ Func _PD_AfterGame(ByRef $mTally, $sOutcome, $bKnownScreen)
 	Return "continue"
 EndFunc
 
+; Is the arrow sequence being read finished? $iExpected > 0: normal play, round r shows r+2 arrows.
+; $iExpected = 0: after a mistake the game may repeat a round (seen in game), so the count is unknown:
+; finished once at least one arrow was read and none came for 1.5 s (in game: < 0.6 s between arrows,
+; ~5 s between sequences), or at 7 arrows, the longest sequence.
+Func _PD_SequenceDone($iCount, $iExpected, $iQuietMs)
+	If $iExpected > 0 Then Return $iCount >= $iExpected
+	If $iCount >= 7 Then Return True
+	Return $iCount > 0 And $iQuietMs >= 1500
+EndFunc
+
 Func _PD_TallySummary($mTally, $iRequested)
 	Local $iPlayed = $mTally.Done + $mTally.Failed + $mTally.Stopped
 	Local $s = $iPlayed & " of " & $iRequested & " games: " & $mTally.Done & " done, " & $mTally.Failed & " failed"
