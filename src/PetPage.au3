@@ -52,7 +52,7 @@ Func _PP_Build($W)
 	Next
 	$g_idPPHintBar = _PD_Label("", 14, 394, 3, 20, -1, $PD_C_GOLD)
 	$g_idPPHint = _PD_Label("", 17, 394, $W - 31, 20, 0x6A4A00, 0xFFF8E6, 8.5, 400, $SS_CENTERIMAGE)
-	$g_idPPSpecies = _PD_Label("", 14, 418, $W - 28, 18, $PD_C_MUTED, $PD_C_PANEL, 8)
+	$g_idPPSpecies = _PD_Label("", 14, 418, $W - 28, 18, $PD_C_MUTED, $PD_C_PANEL, 8, 400, $SS_LEFTNOWORDWRAP)
 	; footer (440..474): when it was read, the ask, Read again; PetTools' status line underneath
 	$g_idPPReadAt = _PD_Label("", 14, 440, 100, 16, $PD_C_TEAL, $PD_C_PANEL, 8.5, 700)
 	$g_idPPAsk = _PD_Label($PP_ASK, 116, 441, 226, 16, $PD_C_MUTED, $PD_C_PANEL, 8)
@@ -111,9 +111,16 @@ Func _PP_Tick()
 		Return
 	EndIf
 	If $g_bRunning Or $g_bStartRequested Then Return
+	; Once per opening: "was open" ends only when the pixels don't match. The hit chain restarts after a read (no
+	; checks while the helper runs), and that short chain alone must not count as the window closing and reopening.
 	Local $bOpen = _PS_IsOpen("pet")
+	Local $bSeen = @extended
 	If $bOpen And Not $g_bPPWasOpen Then _PP_Start()
-	$g_bPPWasOpen = $bOpen
+	If $bOpen Then
+		$g_bPPWasOpen = True
+	ElseIf Not $bSeen Then
+		$g_bPPWasOpen = False
+	EndIf
 EndFunc
 
 Func _PP_Stopped($sLog)
@@ -226,10 +233,22 @@ Func _PP_Fill()
 	Next
 
 	Local $aStart = IsMap($mPet) ? $mPet.Talents : ""
-	_PT_Set($g_idPPSpecies, (IsArray($aStart) And UBound($aStart)) ? "This species starts with: " & _ArrayToString($aStart, ", ") : "")
+	Local $sStart = (IsArray($aStart) And UBound($aStart)) ? "This species starts with: " & _ArrayToString($aStart, ", ") : ""
+	Local $sFit = _PP_Fit($g_idPPSpecies, $sStart, $g_iCW - 32)
+	_PT_Set($g_idPPSpecies, $sFit)
+	GUICtrlSetTip($g_idPPSpecies, $sFit == $sStart ? "" : $sStart)
 	Local $sDay = StringLeft($m.When, 8) = @YEAR & @MON & @MDAY ? "" : StringMid($m.When, 7, 2) & "/" & StringMid($m.When, 5, 2) & " "
 	_PT_Set($g_idPPReadAt, "read " & $sDay & StringMid($m.When, 9, 2) & ":" & StringMid($m.When, 11, 2) & (UBound($aBad) ? ", check" : " " & ChrW(0x2713)))
 	GUICtrlSetColor($g_idPPReadAt, UBound($aBad) ? 0x6A4A00 : $PD_C_TEAL)
+EndFunc
+
+; "a, b, c, d" cut at whole items to fit $iW pixels on one line in the label's font, ending ", …" when cut.
+Func _PP_Fit($id, $s, $iW)
+	If _PS2_TextWidth($id, $s) <= $iW Then Return $s
+	While StringInStr($s, ", ") And _PS2_TextWidth($id, $s & ", " & ChrW(0x2026)) > $iW
+		$s = StringRegExpReplace($s, ", [^,]*$", "")
+	WEnd
+	Return $s & ", " & ChrW(0x2026)
 EndFunc
 
 ; Level after $sLevel in the game's order, "" at the last level or when unknown.

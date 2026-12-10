@@ -56,6 +56,7 @@ EndFunc
 
 ; True once every signature pixel of $sWin ("pet", "hatch", "kiosk") matched on two checks in a row.
 ; Checks more than 2.5 s apart don't count as "in a row". A window with no signature rows is never open.
+; @extended = 1 when every pixel matched on this check, even while the chain is still short.
 Func _PS_IsOpen($sWin)
 	Local $bSeen = False, $a = _PS_GameClientOrigin()
 	If IsArray($a) Then
@@ -68,7 +69,7 @@ Func _PS_IsOpen($sWin)
 	Local $iHits = (MapExists($g_mPSHits, $sWin) And TimerDiff($g_mPSLast[$sWin]) < 2500) ? $g_mPSHits[$sWin] : 0
 	$g_mPSHits[$sWin] = $bSeen ? $iHits + 1 : 0
 	$g_mPSLast[$sWin] = TimerInit()
-	Return $g_mPSHits[$sWin] >= 2
+	Return SetExtended($bSeen ? 1 : 0, $g_mPSHits[$sWin] >= 2)
 EndFunc
 
 ; Saves the game's 800x600 client area to $sPng. False when the game isn't there or the capture failed.
