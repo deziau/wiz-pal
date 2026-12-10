@@ -38,6 +38,9 @@ _Assert(UBound($aP) = 1 And $aP[0] = "Alligator Pear Tree", "plant names")
 Local $aS = _GD_PlantStages("Alligator Pear Tree")
 _Assert(UBound($aS) = 3 And $aS[1][0] = "Seedling" And $aS[1][1] = 172800, "plant stages")
 _Assert(UBound($g_aGDLevels) = 3 And $g_aGDLevels[2][1] = "Adult", "levels")
+_Assert(_ArrayToString(_GD_LevelNames(), ",") = "Baby,Teen,Adult", "level names in order")
+Local $aTN = _GD_TalentNames()
+_Assert(UBound($aTN) = 5 And _ArraySearch($aTN, "Spell-Proof") >= 0, "talent names")
 
 ; wrong header: fails, and keeps previously loaded data
 Local $sBad = $sTmp & "\bad"

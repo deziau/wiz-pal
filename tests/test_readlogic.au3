@@ -1,4 +1,5 @@
 #include "Assert.au3"
+#include <Array.au3>
 #include "..\src\ReadLogic.au3"
 
 ; Vote
@@ -64,4 +65,57 @@ Local $aImg2[5] = ["010" & "0" & "111", "110" & "0" & "001", "010" & "0" & "011"
 _Assert(_RL_Digits($aImg2, $mM) = "13", "digits one pixel off")
 Local $aImg3[5] = ["101" & "0" & "111", "010" & "0" & "001", "101" & "0" & "011", "010" & "0" & "001", "101" & "0" & "111"]
 _Assert(_RL_Digits($aImg3, $mM) = "", "digits unknown glyph")
+; Talent row backgrounds sampled from the pet window capture
+_Assert(_RL_RowKind(0x3D0000) = "T" And _RL_RowKind(0x004308) = "T", "row kind: dark red and dark green rows are learned")
+_Assert(_RL_RowKind(0xB97354) = "?", "row kind: salmon ??? row")
+_Assert(_RL_RowKind(0xB39169) = "-", "row kind: parchment, no row")
+
+; ReadPet: a real ocr run on .superpowers\captures\petstats.png (pet name replaced by Test Pet)
+Local $sOcr = @ScriptDir & "\fixtures\ocr_pet.txt"
+Local $aSp[4] = ["Scaly Frillasaur", "Scaly Dragon", "Rain Gnome", "Frontier Dragon"]
+Local $aTal[7] = ["Pain-Bringer", "Pain-Giver", "Spell-Proof", "Fairy Friend", "Unicorn", "Storm-Giver", "Storm-Bringer"]
+Local $aLv[7] = ["Baby", "Teen", "Adult", "Ancient", "Epic", "Mega", "Ultra"]
+Local $mP = _RL_ReadPet($sOcr, $aSp, $aTal, $aLv, "TTTT?T")
+_Assert(IsMap($mP), "ReadPet gives a map")
+If Not IsMap($mP) Then _AssertDone()
+_Assert($mP.Name = "Test Pet" And $mP.Species = "Scaly Frillasaur" And $mP.Level = "Epic", "ReadPet name, species, level: " & $mP.Name & ", " & $mP.Species & ", " & $mP.Level)
+Local $aXP = $mP.XP
+_Assert(IsArray($aXP) And $aXP[0] = 1466 And $aXP[1] = 2125, "ReadPet XP 1466/2125")
+Local $mSt = $mP.Stats, $mMx = $mP.Max, $sSt = ""
+For $s In $RL_STATS
+	$sSt &= (MapExists($mSt, $s) ? $mSt[$s] & "/" & $mMx[$s] : "-") & " "
+Next
+_Assert($sSt = "231/231 205/205 231/231 237/237 224/224 ", "ReadPet stats: " & $sSt)
+_Assert(_ArrayToString($mP.Talents, ",") = "Pain-Bringer,Spell-Proof,Fairy Friend,Unicorn,???,Storm-Giver", "ReadPet talents: " & _ArrayToString($mP.Talents, ","))
+_Assert(UBound($mP.Bad) = 0, "ReadPet Bad empty: " & _ArrayToString($mP.Bad, ","))
+$mP = _RL_ReadPet($sOcr, $aSp, $aTal, $aLv, "TTTT--")
+_Assert(_ArrayToString($mP.Talents, ",") = "Pain-Bringer,Spell-Proof,Fairy Friend,Unicorn,Storm-Giver" And UBound($mP.Bad) = 0, "ReadPet: an empty '-' row is skipped, a '-' row with text is still read")
+
+; the three zoom levels disagree on Intellect: it goes into Bad and is left out
+Local $sTxt = FileRead($sOcr), $aBadScale[3] = ["MAX(205)", "MAX(250)", "MAX(209)"]
+For $i = 0 To 2
+	$sTxt = StringRegExpReplace($sTxt, "(?m)^Intellect\t" & ($i + 2) & "\t.*$", "Intellect" & @TAB & ($i + 2) & @TAB & $aBadScale[$i])
+Next
+Local $sBad = @TempDir & "\pdp_ocr_bad.txt"
+FileDelete($sBad)
+FileWrite($sBad, $sTxt)
+$mP = _RL_ReadPet($sBad, $aSp, $aTal, $aLv, "TTTT?T")
+_Assert(_ArrayToString($mP.Bad, ",") = "Intellect", "corrupt Intellect -> Bad = Intellect: " & _ArrayToString($mP.Bad, ","))
+_Assert(Not MapExists($mP.Stats, "Intellect") And Not MapExists($mP.Max, "Intellect") And ($mP.Stats).Strength = 231, "corrupt Intellect left out, others kept")
+; remembered reads: one ini line, round trip with | CR LF and \ escaped
+$mP = _RL_ReadPet($sOcr, $aSp, $aTal, $aLv, "TTTT?T")
+$mP.When = "20261210120400"
+$mP.Name = "A|B" & @CRLF & "C\p"
+Local $sLine = _RL_PetToLine($mP)
+_Assert(Not StringInStr($sLine, @CR) And Not StringInStr($sLine, @LF) And StringInStr($sLine, "A\pB\r\nC\\p"), "PetToLine escapes: " & $sLine)
+Local $mQ = _RL_PetFromLine($sLine)
+_Assert(IsMap($mQ) And $mQ.Name = $mP.Name And $mQ.When = "20261210120400" And $mQ.Species = "Scaly Frillasaur" And $mQ.Level = "Epic", "PetFromLine name, when, species, level")
+_Assert(IsArray($mQ.XP) And ($mQ.XP)[0] = 1466 And ($mQ.XP)[1] = 2125 And ($mQ.Stats).Will = 237 And ($mQ.Max).Power = 224, "PetFromLine XP and stats")
+_Assert(_ArrayToString($mQ.Talents, ",") = "Pain-Bringer,Spell-Proof,Fairy Friend,Unicorn,???,Storm-Giver" And UBound($mQ.Bad) = 0, "PetFromLine talents and Bad")
+$mP = _RL_ReadPet($sBad, $aSp, $aTal, $aLv, "TTTT?T")
+$mQ = _RL_PetFromLine(_RL_PetToLine($mP))
+_Assert(_ArrayToString($mQ.Bad, ",") = "Intellect" And Not MapExists($mQ.Stats, "Intellect") And ($mQ.Stats).Strength = 231, "PetFromLine keeps Bad and the missing stat")
+_Assert(_RL_PetFromLine("x|y") = "", "PetFromLine: short line -> empty string")
+FileDelete($sBad)
+_Assert(_RL_ReadPet(@ScriptDir & "\nope.txt", $aSp, $aTal, $aLv, "") = "", "ReadPet: missing file -> empty string")
 _AssertDone()

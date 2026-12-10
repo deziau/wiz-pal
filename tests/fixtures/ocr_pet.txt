@@ -1,0 +1,45 @@
+﻿name	2	TEST PET
+name	3	TEST PET
+name	4	TEST PET
+species	2	SCALY FRILLASALR
+species	3	SCALY FRILLASAtn
+species	4	SCALY
+rank	2	EPI
+rank	3	EPIC
+rank	4	EPIC
+xp	2	1466 212
+xp	3	1466/2125
+xp	4	1466/2125
+Strength	2	
+Strength	3	MAX(231)
+Strength	4	mxx(231)
+Intellect	2	mÅX(205)
+Intellect	3	MAX(205)
+Intellect	4	(205)
+Agility	2	x(231
+Agility	3	MAX(231)
+Agility	4	MAX(231)
+Will	2	x (237
+Will	3	MAX(237)
+Will	4	MAX(237)
+Power	2	x (224
+Power	3	MAX(224)
+Power	4	MAX(224)
+talent1	2	PAIN-BRINCÆR
+talent1	3	PAIN-BRINCÆR
+talent1	4	PAIN-BRINCÆR
+talent2	2	SPELL-PROOF .1
+talent2	3	SPELL-PROOF
+talent2	4	SPELL-PROOF
+talent3	2	FAIRY FRIEND
+talent3	3	FAIRY FRIEND
+talent3	4	FAIRY FRIEND
+talent4	2	UNICORN
+talent4	3	UNICORN
+talent4	4	UNICORN
+talent5	2	
+talent5	3	
+talent5	4	
+talent6	2	STORM-GMR
+talent6	3	STORM-GIVER
+talent6	4	STORM-GIVER

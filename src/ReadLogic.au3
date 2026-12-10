@@ -1,4 +1,5 @@
 #include-once
+#include <Array.au3>
 ; OCR reading logic: voting across zoom levels, number parsing, fuzzy names, digit masks.
 ; Pure logic: no game or GUI access.
 ; Digit mask maps (_RL_Digits): AutoIt Map, keys are the strings "0".."9", values are glyph strings.
@@ -160,4 +161,203 @@ Func _RL_Digits($aRows, $mMasks)
 		$sOut &= $sKey
 	Next
 	Return $sOut
+EndFunc
+
+; ---- pet window ----
+
+Global Const $RL_STATS[5] = ["Strength", "Intellect", "Agility", "Will", "Power"]
+
+; A talent row's background: "T" learned (dark red or dark green), "?" unlearned (salmon "???" row), "-" no row.
+Func _RL_RowKind($iRGB)
+	Local $r = BitAND(BitShift($iRGB, 16), 0xFF), $g = BitAND(BitShift($iRGB, 8), 0xFF), $b = BitAND($iRGB, 0xFF)
+	If $r + $g + $b < 200 Then Return "T"
+	If $r >= 150 And $r <= 225 And $g >= 90 And $g <= 145 And $b >= 60 And $b <= 120 And $r - $g >= 50 Then Return "?"
+	Return "-"
+EndFunc
+
+; The reading (as first written) that _RL_Vote picks, else "".
+Func _RL_VoteText($aReads)
+	Local $w = _RL_Vote($aReads)
+	If $w = "" Then Return ""
+	For $s In $aReads
+		If StringUpper(StringStripWS($s, 8)) == $w Then Return StringStripWS($s, 7)
+	Next
+	Return ""
+EndFunc
+
+; Each reading matched to a name in $aNames ("" when none), then voted.
+Func _RL_VoteName($aReads, $aNames)
+	Local $a = $aReads
+	For $i = 0 To UBound($a) - 1
+		$a[$i] = _RL_Match($a[$i], $aNames)
+	Next
+	Return _RL_VoteText($a)
+EndFunc
+
+; Each reading parsed by $sParse (_RL_ParseStat / _RL_ParseFraction) to "a/b", voted, and returned as [a, b] or "".
+Func _RL_VoteNumbers($aReads, $sParse)
+	Local $a = $aReads
+	For $i = 0 To UBound($a) - 1
+		Local $r = Call($sParse, $a[$i])
+		$a[$i] = IsArray($r) ? $r[0] & "/" & $r[1] : ""
+	Next
+	Local $w = _RL_Vote($a)
+	If $w = "" Then Return ""
+	Local $p = StringSplit($w, "/", 2), $out[2] = [Number($p[0]), Number($p[1])]
+	Return $out
+EndFunc
+
+; "COLONEL CASSIE" -> "Colonel Cassie".
+Func _RL_TitleCase($s)
+	Local $aW = StringSplit(StringLower($s), " ", 2)
+	For $i = 0 To UBound($aW) - 1
+		$aW[$i] = StringUpper(StringLeft($aW[$i], 1)) & StringTrimLeft($aW[$i], 1)
+	Next
+	Local $out = ""
+	For $w In $aW
+		$out &= ($out = "" ? "" : " ") & $w
+	Next
+	Return $out
+EndFunc
+
+; Map region name -> array of its readings, from the helper's "name<TAB>scale<TAB>text" lines. "" if unreadable.
+Func _RL_OcrFile($sFile)
+	Local $aL = FileReadToArray($sFile)
+	If @error Then Return ""
+	Local $m[]
+	For $sLine In $aL
+		Local $p = StringSplit($sLine, @TAB, 2)
+		If UBound($p) < 3 Then ContinueLoop
+		If Not MapExists($m, $p[0]) Then
+			Local $aE[0]
+			$m[$p[0]] = $aE
+		EndIf
+		Local $a = $m[$p[0]]
+		ReDim $a[UBound($a) + 1]
+		$a[UBound($a) - 1] = $p[2]
+		$m[$p[0]] = $a
+	Next
+	Return $m
+EndFunc
+
+Func _RL_Push(ByRef $a, $v)
+	ReDim $a[UBound($a) + 1]
+	$a[UBound($a) - 1] = $v
+EndFunc
+
+; The pet window from the helper's ocr output (regions from _PS_Regions("pet")). Names are matched against the
+; given lists; $sRows is _PS_TalentRows() ("T" learned, "?" unlearned, "-" none, "" unknown). A row OCR found empty
+; is skipped unless it is "T"; a "-" row with text is still read, so a misjudged colour can't hide a talent. Returns {Name, Species, Level, XP [cur, max], Stats map, Max map, Talents [], Bad []}, or "" when
+; the file can't be read. A field with no 2-of-3 agreement is "" (XP: "", a stat: absent, a talent: "") and named
+; in Bad ("Name", "Species", "Level", "XP", a stat name, "Talent 3").
+Func _RL_ReadPet($sFile, $aSpecies, $aTalents, $aLevels, $sRows = "")
+	Local $mR = _RL_OcrFile($sFile)
+	If Not IsMap($mR) Then Return ""
+	Local $aNone[0], $aBad[0], $aTal[0], $mS[], $mMax[], $m[]
+	For $k In StringSplit("name,species,rank,xp,talent1,talent2,talent3,talent4,talent5,talent6," & _ArrayToString($RL_STATS, ","), ",", 2)
+		If Not MapExists($mR, $k) Then $mR[$k] = $aNone
+	Next
+	$m.Name = _RL_TitleCase(_RL_VoteText($mR.name))
+	$m.Species = _RL_VoteName($mR.species, $aSpecies)
+	$m.Level = _RL_VoteName($mR.rank, $aLevels)
+	$m.XP = _RL_VoteNumbers($mR.xp, "_RL_ParseFraction")
+	If $m.Name = "" Then _RL_Push($aBad, "Name")
+	If $m.Species = "" Then _RL_Push($aBad, "Species")
+	If $m.Level = "" Then _RL_Push($aBad, "Level")
+	If Not IsArray($m.XP) Then _RL_Push($aBad, "XP")
+	For $s In $RL_STATS
+		Local $v = _RL_VoteNumbers($mR[$s], "_RL_ParseStat")
+		If IsArray($v) Then
+			$mS[$s] = $v[0]
+			$mMax[$s] = $v[1]
+		Else
+			_RL_Push($aBad, $s)
+		EndIf
+	Next
+	For $i = 1 To 6
+		Local $aRead = $mR["talent" & $i], $sKind = StringMid($sRows, $i, 1)
+		If $sKind = "?" Then
+			_RL_Push($aTal, "???")
+			ContinueLoop
+		EndIf
+		If $sKind <> "T" And StringStripWS(_ArrayToString($aRead, ""), 8) = "" Then ContinueLoop
+		Local $sName = _RL_VoteName($aRead, $aTalents)
+		_RL_Push($aTal, $sName)
+		If $sName = "" Then _RL_Push($aBad, "Talent " & $i)
+	Next
+	$m.Stats = $mS
+	$m.Max = $mMax
+	$m.Talents = $aTal
+	$m.Bad = $aBad
+	Return $m
+EndFunc
+
+; ---- remembered reads: one ini value per pet ----
+; When|Name|Species|Level|XP|Strength|Intellect|Agility|Will|Power|talent count|talents...|Bad...
+; XP and stats as "cur/max" ("" when unread). In a value \ | CR LF are written \ \p \r \n.
+
+Func _RL_Esc($s)
+	Return StringReplace(StringReplace(StringReplace(StringReplace($s, "\", "\\"), "|", "\p"), @CR, "\r"), @LF, "\n")
+EndFunc
+
+Func _RL_Unesc($s)
+	$s = StringReplace($s, "\\", Chr(1))
+	Return StringReplace(StringReplace(StringReplace(StringReplace($s, "\p", "|"), "\r", @CR), "\n", @LF), Chr(1), "\")
+EndFunc
+
+Func _RL_PetToLine($m)
+	Local $a[0], $mS = $m.Stats, $mMax = $m.Max, $aXP = $m.XP, $aTal = $m.Talents, $aBad = $m.Bad
+	_RL_Push($a, $m.When)
+	_RL_Push($a, $m.Name)
+	_RL_Push($a, $m.Species)
+	_RL_Push($a, $m.Level)
+	_RL_Push($a, IsArray($aXP) ? $aXP[0] & "/" & $aXP[1] : "")
+	For $s In $RL_STATS
+		_RL_Push($a, MapExists($mS, $s) ? $mS[$s] & "/" & $mMax[$s] : "")
+	Next
+	_RL_Push($a, UBound($aTal))
+	For $s In $aTal
+		_RL_Push($a, $s)
+	Next
+	For $s In $aBad
+		_RL_Push($a, $s)
+	Next
+	Local $sOut = ""
+	For $i = 0 To UBound($a) - 1
+		$sOut &= ($i ? "|" : "") & _RL_Esc($a[$i])
+	Next
+	Return $sOut
+EndFunc
+
+; The map _RL_PetToLine wrote (plus When), or "" for a malformed line.
+Func _RL_PetFromLine($sLine)
+	Local $a = StringSplit($sLine, "|", 2)
+	If UBound($a) < 11 Or Not StringIsDigit($a[10]) Or UBound($a) < 11 + Number($a[10]) Then Return ""
+	For $i = 0 To UBound($a) - 1
+		$a[$i] = _RL_Unesc($a[$i])
+	Next
+	Local $m[], $mS[], $mMax[], $aTal[0], $aBad[0]
+	$m.When = $a[0]
+	$m.Name = $a[1]
+	$m.Species = $a[2]
+	$m.Level = $a[3]
+	$m.XP = _RL_ParseFraction($a[4])
+	For $i = 0 To 4
+		Local $v = _RL_ParseFraction($a[5 + $i])
+		If Not IsArray($v) Then ContinueLoop
+		$mS[$RL_STATS[$i]] = $v[0]
+		$mMax[$RL_STATS[$i]] = $v[1]
+	Next
+	For $i = 11 To UBound($a) - 1
+		If $i < 11 + Number($a[10]) Then
+			_RL_Push($aTal, $a[$i])
+		Else
+			_RL_Push($aBad, $a[$i])
+		EndIf
+	Next
+	$m.Stats = $mS
+	$m.Max = $mMax
+	$m.Talents = $aTal
+	$m.Bad = $aBad
+	Return $m
 EndFunc

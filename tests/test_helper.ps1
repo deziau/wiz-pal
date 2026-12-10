@@ -57,6 +57,24 @@ try {
 } finally { Remove-Item $tmpWad -ErrorAction SilentlyContinue }
 Check ([WizData]::ParseDuration('16d0h0m') -eq 1382400 -and [WizData]::ParseDuration('1d12h0s') -eq 129600 -and [WizData]::ParseDuration('5m') -eq 300 -and [WizData]::ParseDuration('x') -eq -1) 'ParseDuration'
 
+# --- ocr on the saved pet window capture (gitignored, so skipped on other PCs)
+$cap = Join-Path $root '.superpowers\captures\petstats.png'
+if (Test-Path $cap) {
+    $ocrOut = Join-Path $env:TEMP "wizpal_ocr_$PID.txt"
+    $ErrorActionPreference = 'Continue'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $helper ocr -Png $cap -Regions 'species:440,98,250,30' -Out $ocrOut 2>&1 | Out-Null
+    $code = $LASTEXITCODE
+    $lines = @(if (Test-Path $ocrOut) { [IO.File]::ReadAllLines($ocrOut) })
+    Remove-Item $ocrOut -ErrorAction SilentlyContinue
+    Check ($code -eq 0 -and $lines.Count -eq 3 -and ($lines | ForEach-Object { ($_ -split "`t")[1] }) -join ',' -eq '2,3,4') "ocr: exit 0, one line per scale 2,3,4 (exit $code, $($lines.Count) lines)"
+    # the _RL_Normalise rules: upper case, AE -> E, 0 -> O, 1 -> I, 5 -> S, letters only
+    $norm = @($lines | ForEach-Object { ((($_ -split "`t", 3)[-1]).ToUpper() -replace [string][char]0xC6, 'E' -replace '0', 'O' -replace '1', 'I' -replace '5', 'S') -replace '[^A-Z]', '' })
+    Check (@($norm | Where-Object { $_ -like '*FRILLAS*' }).Count -ge 1) "ocr reads FRILLAS on some scale ($($norm -join ' / '))"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $helper ocr -Png $cap -Regions 'bad' -Out $ocrOut 2>&1 | Out-Null
+    Check ($LASTEXITCODE -eq 1) 'ocr: bad region exits 1'
+    $ErrorActionPreference = 'Stop'
+} else { Write-Output 'SKIP ocr: .superpowers\captures\petstats.png not found' }
+
 # --- real install
 $game = 'C:\ProgramData\KingsIsle Entertainment\Wizard101'
 if (-not (Test-Path "$game\Data\GameData\Root.wad")) { Write-Output 'SKIP real-install block: Root.wad not found'; Done }

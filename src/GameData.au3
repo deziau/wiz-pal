@@ -191,3 +191,20 @@ Func _GD_PlantStages($sPlant)
 	ReDim $a[$n][2]
 	Return $a
 EndFunc
+
+; Level names in game order (Baby .. Ultra).
+Func _GD_LevelNames()
+	Local $a[UBound($g_aGDLevels)]
+	For $i = 0 To UBound($a) - 1
+		$a[$i] = $g_aGDLevels[$i][1]
+	Next
+	Return $a
+EndFunc
+
+Func _GD_TalentNames()
+	Local $a[UBound($g_aGDTalents)]
+	For $i = 0 To UBound($a) - 1
+		$a[$i] = ($g_aGDTalents[$i]).Name
+	Next
+	Return $a
+EndFunc

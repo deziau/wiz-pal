@@ -1,8 +1,10 @@
 # Wiz Pal helper. Reads the player's own Wizard101 install (read-only) and writes a cache for Wiz Pal.
 #   WizPalHelper.ps1 build -Game <install root> -Out <cache dir> [-Lang en-US]
-# Exit 0 = success; 1 = failed (Out\error.txt says why); 2 = unknown command.
+#   WizPalHelper.ps1 ocr -Png <file> -Regions "name:x,y,w,h;..." -Out <file>
+#     Windows OCR of each region at 2x, 3x and 4x zoom; writes one "name<TAB>scale<TAB>text" line per region per scale.
+# Exit 0 = success; 1 = failed (build: Out\error.txt says why; ocr: stderr); 2 = unknown command.
 # Dot-source it (". WizPalHelper.ps1") to load the [WizData] class without running anything.
-param([Parameter(Position=0)][string]$Command, [string]$Game, [string]$Out, [string]$Lang = 'en-US')
+param([Parameter(Position=0)][string]$Command, [string]$Game, [string]$Out, [string]$Lang = 'en-US', [string]$Png, [string]$Regions)
 
 $src = @'
 using System;
@@ -651,6 +653,60 @@ public static class WizData {
 }
 '@
 
+# ocr runs before the C# below is compiled: it doesn't need it, and the compile costs a second.
+# Each region is cropped, scaled (HighQualityBicubic), padded on a white canvas three times its size and read by
+# Windows.Media.Ocr; all regions and scales in this one process.
+if ($Command -eq 'ocr') {
+    $img = $null
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "wizpal_ocr_$PID.png"
+    try {
+        if (-not $Png -or -not $Regions -or -not $Out) { throw 'ocr needs -Png, -Regions and -Out.' }
+        $list = @(foreach ($r in $Regions -split ';') {
+            if ($r -notmatch '^\s*([^:\t]+):(\d+),(\d+),(\d+),(\d+)\s*$') { throw "Bad region '$r'." }
+            , @($Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5])
+        })
+        Add-Type -AssemblyName System.Drawing, System.Runtime.WindowsRuntime
+        $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+        $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]
+        $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+        $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+        function Await($op, $t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(); $task.Result }
+        $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+        if (-not $eng) { throw 'Windows OCR is not available for your language.' }
+        $img = [Drawing.Image]::FromFile([IO.Path]::GetFullPath($Png))
+        $lines = New-Object Collections.Generic.List[string]
+        foreach ($r in $list) {
+            foreach ($s in 2, 3, 4) {
+                $w = $r[3] * $s; $h = $r[4] * $s
+                $crop = New-Object Drawing.Bitmap $w, $h
+                $g = [Drawing.Graphics]::FromImage($crop); $g.InterpolationMode = 'HighQualityBicubic'
+                $g.DrawImage($img, (New-Object Drawing.Rectangle 0, 0, $w, $h), (New-Object Drawing.Rectangle $r[1], $r[2], $r[3], $r[4]), 'Pixel'); $g.Dispose()
+                $pad = New-Object Drawing.Bitmap ($w * 3), ($h * 3)
+                $g = [Drawing.Graphics]::FromImage($pad); $g.Clear([Drawing.Color]::White); $g.DrawImage($crop, $w, $h); $g.Dispose()
+                $pad.Save($tmp, [Drawing.Imaging.ImageFormat]::Png); $pad.Dispose(); $crop.Dispose()
+                $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($tmp)) ([Windows.Storage.StorageFile])
+                $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+                try {
+                    $dec = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+                    $bmp = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+                    $res = Await ($eng.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
+                } finally { $stream.Dispose() }
+                $lines.Add($r[0] + "`t" + $s + "`t" + ($res.Text -replace '[\t\r\n]', ' '))
+            }
+        }
+        [IO.File]::WriteAllLines($Out, $lines, (New-Object Text.UTF8Encoding $true))
+        exit 0
+    } catch {
+        $e = $_.Exception
+        while ($e.InnerException) { $e = $e.InnerException }
+        [Console]::Error.WriteLine("ocr failed: " + $e.Message)
+        exit 1
+    } finally {
+        if ($img) { $img.Dispose() }
+        Remove-Item $tmp -ErrorAction SilentlyContinue
+    }
+}
+
 if (-not ('WizData' -as [type])) { Add-Type -TypeDefinition $src -ReferencedAssemblies System.Drawing }
 if ($MyInvocation.InvocationName -eq '.') { return }
 
@@ -669,5 +725,5 @@ if ($Command -eq 'build') {
         exit 1
     }
 }
-[Console]::Error.WriteLine("Unknown command '$Command'. Use: WizPalHelper.ps1 build -Game <install root> -Out <cache dir> [-Lang en-US]")
+[Console]::Error.WriteLine("Unknown command '$Command'. Use: WizPalHelper.ps1 build -Game <install root> -Out <cache dir> [-Lang en-US], or ocr -Png <file> -Regions <list> -Out <file>")
 exit 2

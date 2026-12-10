@@ -39,6 +39,7 @@ Global $g_idPTSentence, $g_idPTWarn, $g_idPTEggPic, $g_idPTEgg, $g_idPTHatched, 
 Global Const $PT_TARGETS[3] = [0.75, 0.9, 0.99]
 #forcedef $g_bDemo ; declared in WizPal.au3
 #include "PetStrip.au3" ; timers strip, after the globals it uses
+#include "PetPage.au3" ; Pet page and reading the pet window
 
 Func _PT_Init()
 	FileInstall(".\tools\WizPalHelper.ps1", $g_sArtDir & "\WizPalHelper.ps1", 1)
@@ -68,6 +69,7 @@ Func _PT_Init()
 
 	GUIRegisterMsg($WM_COMMAND, "_PT_OnCommand")
 	_PT_StartData()
+	_PP_Build($W)
 	_PT_ShowTab("dance")
 	AdlibRegister("_PT_Tick", 1000)
 EndFunc
@@ -186,6 +188,7 @@ EndFunc
 ; Adlib, every second. Updates the timers strip; loads the new cache once the helper has ended; waits while a dance run is on.
 Func _PT_Tick()
 	_PS2_Tick()
+	_PP_Tick()
 	If $g_iPTBuildPid = 0 Or $g_bRunning Or ProcessExists($g_iPTBuildPid) Then Return
 	$g_iPTBuildPid = 0
 	Local $sErr = StringStripWS(FileRead($g_sPTData & "\error.txt"), 3)

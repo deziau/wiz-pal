@@ -23,7 +23,8 @@ _Assert(FileExists($sDir & "\WizPal.exe"), "exe copied")
 ; "up to" (flag 2) in 10 min
 Local $iNow = _TMR_Now()
 FileWrite($sDir & "\PetDancePal.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF & _
-		"[Timers]" & @CRLF & "1=custom|Tea|" & ($iNow - 60) & "|0" & @CRLF & "2=egg|Wraith egg|" & ($iNow + 600) & "|2" & @CRLF)
+		"[Timers]" & @CRLF & "1=custom|Tea|" & ($iNow - 60) & "|0" & @CRLF & "2=egg|Wraith egg|" & ($iNow + 600) & "|2" & @CRLF & _
+		"[Pets]" & @CRLF & "Test Pet=20261210120400|Test Pet|Rain Gnome|Teen|100/250|231/231|205/205|180/231|237/237|224/224|2|Pain-Giver|???" & @CRLF)
 FileWrite($sDir & "\PetDanceScript.ini", "[Settings]" & @CRLF & "Games=3" & @CRLF) ; older file: PetDancePal.ini wins
 ; pet tools game-data cache: the hand-written fixture. In --demo an existing cache is loaded as-is, never rebuilt.
 DirCopy($sRoot & "\tests\fixtures\gamedata", $sDir & "\WizPal-data", 1)
@@ -145,7 +146,7 @@ Sleep(400)
 _Assert(StringInStr(WinGetText($h), "Rain Gnome egg 5 min"), "I hatched it: Rain Gnome egg chip, 5 min")
 ControlCommand($h, "", "[CLASS:ComboBox; INSTANCE:2]", "SelectString", "Frontier Dragon")
 Sleep(300)
-ControlClick($h, "", "[CLASS:Static; TEXT:Read again]")
+ControlClick($h, "", "[CLASS:Static; TEXT:Read again; INSTANCE:2]") ; INSTANCE:1 is the Pet page's
 Sleep(300)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Open the hatch window or Hatch Kiosk in game and I'll read it."), "Read again asks for the hatch window")
 WinSetOnTop($h, "", 1)
@@ -160,6 +161,20 @@ _Assert(_Near($iGo, 0x0F3B3A) And Not ControlCommand($h, "", "[CLASS:Static; TEX
 Local $sFocus = ControlGetFocus($h)
 _Assert(Not StringRegExp($sFocus, "^(Edit[5-8]|ComboBox\d)$"), "Dance tab: focus left the Hatch page (got '" & $sFocus & "')")
 WinSetOnTop($h, "", 0)
+
+; Pet tab: the [Pets] read seeded above shows at start-up (no game, so nothing new is read)
+ControlClick($h, "", "[CLASS:Static; TEXT:Pet]")
+Sleep(400)
+Local $sPet = WinGetText($h)
+_Assert(StringInStr($sPet, "Test Pet") And StringInStr($sPet, "Rain Gnome " & ChrW(0xB7) & " Teen") And StringInStr($sPet, "read ") And StringInStr($sPet, "12:04"), "Pet: last read shown with its time")
+_Assert(StringInStr($sPet, "231" & ChrW(0x2605)) And StringInStr($sPet, "180 / 231"), "Pet: stat tiles show max with a star and training as cur / max")
+_Assert(StringInStr($sPet, "Pain-Giver") And StringInStr($sPet, "6%") And StringInStr($sPet, "5.8") And StringInStr($sPet, "???"), "Pet: Pain-Giver 6% (5.8) and a ??? row")
+_Assert(StringInStr($sPet, "This species starts with:"), "Pet: species line")
+ControlClick($h, "", "[CLASS:Static; TEXT:Read again; INSTANCE:1]")
+Sleep(300)
+_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Open your pet window in game and I'll read it."), "Pet: Read again asks for the pet window")
+ControlClick($h, "", "[CLASS:Static; TEXT:Dance]")
+Sleep(400)
 
 ; "+" menu, Custom: asks a name, then minutes
 WinActivate($h)
