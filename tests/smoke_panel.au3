@@ -24,7 +24,7 @@ _Assert(FileExists($sDir & "\WizPal.exe"), "exe copied")
 Local $iNow = _TMR_Now()
 FileWrite($sDir & "\PetDancePal.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF & _
 		"[Timers]" & @CRLF & "1=custom|Tea|" & ($iNow - 60) & "|0" & @CRLF & "2=egg|Wraith egg|" & ($iNow + 600) & "|2" & @CRLF & _
-		"[Pets]" & @CRLF & "Test Pet=20261210120400|Test Pet|Rain Gnome|Teen|100/250|231/231|205/205|180/231|237/237|224/224|2|Pain-Giver|???" & @CRLF)
+		"[Pets]" & @CRLF & "Test Pet=20261210120400|Test Pet|Rain Gnome|Teen|100/250|231/231||180/231|237/237|224/224|3|Pain-Giver|Blocker|???|Intellect" & @CRLF)
 FileWrite($sDir & "\PetDanceScript.ini", "[Settings]" & @CRLF & "Games=3" & @CRLF) ; older file: PetDancePal.ini wins
 ; pet tools game-data cache: the hand-written fixture. In --demo an existing cache is loaded as-is, never rebuilt.
 DirCopy($sRoot & "\tests\fixtures\gamedata", $sDir & "\WizPal-data", 1)
@@ -170,6 +170,7 @@ _Assert(StringInStr($sPet, "Test Pet") And StringInStr($sPet, "Rain Gnome " & Ch
 _Assert(StringInStr($sPet, "231" & ChrW(0x2605)) And StringInStr($sPet, "180 / 231"), "Pet: stat tiles show max with a star and training as cur / max")
 _Assert(StringInStr($sPet, "Pain-Giver") And StringInStr($sPet, "6%") And StringInStr($sPet, "5.8") And StringInStr($sPet, "???"), "Pet: Pain-Giver 6% (5.8) and a ??? row")
 _Assert(StringInStr($sPet, "This species starts with:"), "Pet: species line")
+_Assert(StringInStr($sPet, "check Intellect") And StringInStr($sPet, ", check"), "Pet: Intellect unread -> Blocker says check Intellect, read time says check")
 ControlClick($h, "", "[CLASS:Static; TEXT:Read again; INSTANCE:1]")
 Sleep(300)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Open your pet window in game and I'll read it."), "Pet: Read again asks for the pet window")

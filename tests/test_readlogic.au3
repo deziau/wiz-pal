@@ -29,6 +29,7 @@ _Assert(_RL_ParseStat("(OO)") = "", "stat OO")
 _Assert(_RL_ParseStat("lI/OO") = "", "stat lI/OO")
 _Assert(_RL_ParseStat("250/231") = "", "stat cur above max")
 _Assert(_RL_ParseStat("0/0") = "", "stat max zero")
+_Assert(_RL_ParseStat("180 (231)") = "", "stat with a number before (n) is not read as maxed")
 
 ; ParseFraction
 $r = _RL_ParseFraction("1466/2125")
@@ -78,7 +79,7 @@ Local $aLv[7] = ["Baby", "Teen", "Adult", "Ancient", "Epic", "Mega", "Ultra"]
 Local $mP = _RL_ReadPet($sOcr, $aSp, $aTal, $aLv, "TTTT?T")
 _Assert(IsMap($mP), "ReadPet gives a map")
 If Not IsMap($mP) Then _AssertDone()
-_Assert($mP.Name = "Test Pet" And $mP.Species = "Scaly Frillasaur" And $mP.Level = "Epic", "ReadPet name, species, level: " & $mP.Name & ", " & $mP.Species & ", " & $mP.Level)
+_Assert($mP.Name == "Test Pet" And $mP.Species = "Scaly Frillasaur" And $mP.Level = "Epic", "ReadPet name, species, level: " & $mP.Name & ", " & $mP.Species & ", " & $mP.Level)
 Local $aXP = $mP.XP
 _Assert(IsArray($aXP) And $aXP[0] = 1466 And $aXP[1] = 2125, "ReadPet XP 1466/2125")
 Local $mSt = $mP.Stats, $mMx = $mP.Max, $sSt = ""
@@ -88,6 +89,8 @@ Next
 _Assert($sSt = "231/231 205/205 231/231 237/237 224/224 ", "ReadPet stats: " & $sSt)
 _Assert(_ArrayToString($mP.Talents, ",") = "Pain-Bringer,Spell-Proof,Fairy Friend,Unicorn,???,Storm-Giver", "ReadPet talents: " & _ArrayToString($mP.Talents, ","))
 _Assert(UBound($mP.Bad) = 0, "ReadPet Bad empty: " & _ArrayToString($mP.Bad, ","))
+$mP = _RL_ReadPet($sOcr, $aSp, $aTal, $aLv, "TTTT??")
+_Assert(_ArrayToString($mP.Talents, ",") = "Pain-Bringer,Spell-Proof,Fairy Friend,Unicorn,???,Storm-Giver", "ReadPet: a '?' row with a voted talent keeps it, an empty one is ???")
 $mP = _RL_ReadPet($sOcr, $aSp, $aTal, $aLv, "TTTT--")
 _Assert(_ArrayToString($mP.Talents, ",") = "Pain-Bringer,Spell-Proof,Fairy Friend,Unicorn,Storm-Giver" And UBound($mP.Bad) = 0, "ReadPet: an empty '-' row is skipped, a '-' row with text is still read")
 
@@ -116,6 +119,23 @@ $mP = _RL_ReadPet($sBad, $aSp, $aTal, $aLv, "TTTT?T")
 $mQ = _RL_PetFromLine(_RL_PetToLine($mP))
 _Assert(_ArrayToString($mQ.Bad, ",") = "Intellect" And Not MapExists($mQ.Stats, "Intellect") And ($mQ.Stats).Strength = 231, "PetFromLine keeps Bad and the missing stat")
 _Assert(_RL_PetFromLine("x|y") = "", "PetFromLine: short line -> empty string")
+; the pet name needs all three readings to agree (case and extra spaces ignored)
+Local $aNames[3][3] = [["COTOM TEST PET", "cmom TEST PET", "cm0kL TEST PET"], ["COTOM TEST PET", "Cotom  Test Pet", "cm0kL TEST PET"], ["SIR TEST PET", "Sir  Test Pet", "sir test pet"]]
+Local $aWant[3] = ["", "", "Sir Test Pet"]
+For $k = 0 To 2
+	$sTxt = FileRead($sOcr)
+	For $i = 0 To 2
+		$sTxt = StringRegExpReplace($sTxt, "(?m)^name\t" & ($i + 2) & "\t.*$", "name" & @TAB & ($i + 2) & @TAB & $aNames[$k][$i])
+	Next
+	FileDelete($sBad)
+	FileWrite($sBad, $sTxt)
+	$mP = _RL_ReadPet($sBad, $aSp, $aTal, $aLv, "TTTT?T")
+	_Assert($mP.Name == $aWant[$k] And _ArrayToString($mP.Bad, ",") = ($aWant[$k] = "" ? "Name" : ""), "name readings " & $k & " -> '" & $mP.Name & "', Bad " & _ArrayToString($mP.Bad, ","))
+Next
+_Assert($mP.Species = "Scaly Frillasaur" And ($mP.Stats).Power = 224 And UBound($mP.Talents) = 6, "unread name leaves the rest read")
+_Assert(_RL_PetKey($mP) = "Sir Test Pet", "PetKey: the name")
+$mP.Name = ""
+_Assert(_RL_PetKey($mP) = "(name unread)", "PetKey: one fixed key for unnamed reads")
 FileDelete($sBad)
 _Assert(_RL_ReadPet(@ScriptDir & "\nope.txt", $aSp, $aTal, $aLv, "") = "", "ReadPet: missing file -> empty string")
 _AssertDone()

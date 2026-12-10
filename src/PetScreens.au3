@@ -17,6 +17,7 @@ Func _PS_LoadSignatures()
 	Local $aEmpty[0][5]
 	$g_aPSSig = $aEmpty
 	_PS_AddSig("pet", 404, 340, 0x730C29, 20) ; dark red frame left of the stat lines
+	_PS_AddSig("pet", 660, 338, 0xB69462, 20) ; parchment between the Intellect bar and Agility: a window over the stats stops the read
 	_PS_AddSig("pet", 450, 150, 0xC8AE91, 20) ; right-page parchment left of the level name
 	_PS_AddSig("pet", 284, 40, 0xC2AA88, 20) ; left-page parchment under the PETS banner
 	_PS_AddSig("pet", 163, 216, 0xB5493F, 20) ; red TALENTS tab between the label and the count (Derby page: unverified)

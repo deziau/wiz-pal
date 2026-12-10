@@ -42,9 +42,11 @@ Func _RL_ParseFraction($s)
 EndFunc
 
 ; [cur, max] from "MAX (231)" / "x (205)" (both = 231) or "180/231"; else "".
+; A digit before the "(" ("180 (231)") is not read as maxed: "" until the training layout is confirmed.
 Func _RL_ParseStat($s)
 	Local $m = StringRegExp($s, "\(\s*([OlI]*[0-9][0-9OlI]*)\s*\)", 1)
 	If Not @error Then
+		If StringRegExp(StringLeft($s, StringInStr($s, "(") - 1), "[0-9]") Then Return ""
 		Local $v = _RL_FixNum($m[0])
 		If $v <= 0 Then Return ""
 		Local $r[2] = [$v, $v]
@@ -185,6 +187,17 @@ Func _RL_VoteText($aReads)
 	Return ""
 EndFunc
 
+; The reading when every one of at least three agrees (case and extra spaces ignored), else "".
+Func _RL_VoteAll($aReads)
+	If UBound($aReads) < 3 Then Return ""
+	Local $s0 = StringStripWS($aReads[0], 7)
+	If $s0 = "" Then Return ""
+	For $s In $aReads
+		If StringStripWS($s, 7) <> $s0 Then Return "" ; <> ignores case
+	Next
+	Return $s0
+EndFunc
+
 ; Each reading matched to a name in $aNames ("" when none), then voted.
 Func _RL_VoteName($aReads, $aNames)
 	Local $a = $aReads
@@ -207,7 +220,7 @@ Func _RL_VoteNumbers($aReads, $sParse)
 	Return $out
 EndFunc
 
-; "COLONEL CASSIE" -> "Colonel Cassie".
+; "SIR TEST PET" -> "Sir Test Pet".
 Func _RL_TitleCase($s)
 	Local $aW = StringSplit(StringLower($s), " ", 2)
 	For $i = 0 To UBound($aW) - 1
@@ -257,7 +270,7 @@ Func _RL_ReadPet($sFile, $aSpecies, $aTalents, $aLevels, $sRows = "")
 	For $k In StringSplit("name,species,rank,xp,talent1,talent2,talent3,talent4,talent5,talent6," & _ArrayToString($RL_STATS, ","), ",", 2)
 		If Not MapExists($mR, $k) Then $mR[$k] = $aNone
 	Next
-	$m.Name = _RL_TitleCase(_RL_VoteText($mR.name))
+	$m.Name = _RL_TitleCase(_RL_VoteAll($mR.name)) ; no name list to check against, so all three must agree
 	$m.Species = _RL_VoteName($mR.species, $aSpecies)
 	$m.Level = _RL_VoteName($mR.rank, $aLevels)
 	$m.XP = _RL_VoteNumbers($mR.xp, "_RL_ParseFraction")
@@ -276,8 +289,9 @@ Func _RL_ReadPet($sFile, $aSpecies, $aTalents, $aLevels, $sRows = "")
 	Next
 	For $i = 1 To 6
 		Local $aRead = $mR["talent" & $i], $sKind = StringMid($sRows, $i, 1)
-		If $sKind = "?" Then
-			_RL_Push($aTal, "???")
+		If $sKind = "?" Then ; one pixel said "not learned": a talent OCR agrees on still wins
+			Local $sQ = _RL_VoteName($aRead, $aTalents)
+			_RL_Push($aTal, $sQ <> "" ? $sQ : "???")
 			ContinueLoop
 		EndIf
 		If $sKind <> "T" And StringStripWS(_ArrayToString($aRead, ""), 8) = "" Then ContinueLoop
@@ -293,6 +307,11 @@ Func _RL_ReadPet($sFile, $aSpecies, $aTalents, $aLevels, $sRows = "")
 EndFunc
 
 ; ---- remembered reads: one ini value per pet ----
+
+; The [Pets] key: the pet name, or one fixed key (not a possible pet name) for every read whose name wasn't read.
+Func _RL_PetKey($m)
+	Return $m.Name <> "" ? $m.Name : "(name unread)"
+EndFunc
 ; When|Name|Species|Level|XP|Strength|Intellect|Agility|Will|Power|talent count|talents...|Bad...
 ; XP and stats as "cur/max" ("" when unread). In a value \ | CR LF are written \ \p \r \n.
 

@@ -2,7 +2,7 @@
 ; Wiz Pal Pet page: reads the in-game pet window by itself while idle and shows the pet's stats and talent values.
 ; Included by PetTools.au3 after its globals. Reading = capture the game client, then the helper's ocr command in the
 ; background (Run, polled from _PP_Tick, never waited on). Only looks at the screen: never sends keys or clicks.
-; Reads are remembered in WizPal.ini [Pets], key = pet name (species when the name couldn't be read).
+; Reads are remembered in WizPal.ini [Pets], key = pet name ("(name unread)" when the name couldn't be read).
 #include "PetScreens.au3"
 
 Global Const $PP_ASK = "Open your pet window in game and I'll read it."
@@ -129,6 +129,7 @@ Func _PP_Start()
 	$g_sPPRows = _PS_TalentRows()
 	If Not _PS_Capture($sCap) Then Return _PD_Log("Couldn't read your pet window")
 	FileDelete($sOut)
+	If FileExists($sOut) Then Return _PD_Log("Couldn't start the read")
 	$g_iPPPid = Run('powershell -NoProfile -ExecutionPolicy Bypass -File "' & $g_sArtDir & '\WizPalHelper.ps1" ocr -Png "' & $sCap & _
 			'" -Regions "' & _PS_Regions("pet") & '" -Out "' & $sOut & '"', "", @SW_HIDE)
 	If $g_iPPPid = 0 Then Return _PD_Log("Couldn't read your pet window")
@@ -153,8 +154,7 @@ Func _PP_Done()
 	Else
 		_PD_Log("Read " & $m.Name & ": " & $m.Species & ", " & $m.Level & ", 5 stats, " & $iLearned & ($iLearned = 1 ? " talent" : " talents"))
 	EndIf
-	Local $sKey = $m.Name <> "" ? $m.Name : $m.Species
-	If $sKey <> "" Then IniWrite($g_sPS2Ini, "Pets", $sKey, _RL_PetToLine($m))
+	IniWrite($g_sPS2Ini, "Pets", _RL_PetKey($m), _RL_PetToLine($m))
 EndFunc
 
 Func _PP_OnReadAgain()
