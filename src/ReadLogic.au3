@@ -411,8 +411,13 @@ Func _RL_HatchSide($mR, $c, $aSpecies, $aNames)
 			$aRead[$j] = $sName
 		Next
 		Local $sVote = _RL_VoteText($aRead), $sWord = _RL_InkWord($sInk)
-		; the ink settles rarity words OCR can't read; OCR agreeing on anything else makes the row unread
-		$aSlots[$i] = ($sWord = "") ? $sVote : (($sVote = "" Or $sVote = $sWord) ? $sWord : "")
+		; a rarity word needs the ink (OCR misreads them: -RAR for ULTRA-RARE, COMMON for UNCOMMON), and OCR
+		; agreeing on anything else than the ink's word makes the row unread
+		If $sWord = "" Then
+			$aSlots[$i] = _ArraySearch($RL_RARITY, $sVote) < 0 ? $sVote : ""
+		Else
+			$aSlots[$i] = ($sVote = "" Or $sVote = $sWord) ? $sWord : ""
+		EndIf
 		If $aSlots[$i] = "" Then _RL_Push($aBad, "Slot " & ($i + 1))
 	Next
 	$m.Stats = $mSt

@@ -59,34 +59,29 @@ Func _HR_Start()
 EndFunc
 
 ; The helper has ended: fill both cards (a side whose species wasn't read keeps its card), the pools and the Pet tab
-; line, and log. The on-screen Wow badge wins over game data when it is clear; a difference is logged.
+; line, and log one line. The on-screen Wow badge wins over game data when it is clear; a difference is in the line.
+; Unread fields that are never shown (stats, Talents, Derby) are left out of it.
 Func _HR_Done()
 	Local $m = _RL_ReadHatch(_PP_OcrOut("hatch"), _GD_PetNames(), _GD_TalentNames())
 	If Not IsMap($m) Then Return _PD_Log("Couldn't read the hatch window")
 	$g_mHRRead = $m
-	Local $asSp[2], $sBad = "", $sMore = ""
+	Local $asSp[2], $sBad = "", $sWow = ""
 	For $i = 0 To 1
 		Local $mS = $m[$HR_SIDES[$i]], $sSide = StringLower($HR_SIDES[$i]), $aBad = $mS.Bad
 		$asSp[$i] = $mS.Species = "" ? "?" : $mS.Species
 		For $s In $aBad
-			If $s <> "Species" Then $sBad &= ($sBad = "" ? "" : ", ") & $sSide & " " & StringLower($s)
+			If $s = "Species" Or $s = "Name" Or StringLeft($s, 5) = "Slot " Then $sBad &= ($sBad = "" ? "" : ", ") & $sSide & " " & StringLower($s)
 		Next
-		If $mS.Species = "" Then
-			$sMore &= @LF & "Couldn't read " & $sSide & " species, please check"
-			ContinueLoop
-		EndIf
+		If $mS.Species = "" Then ContinueLoop
 		Local $mPet = _GD_Pet($mS.Species)
-		If $mS.Wow >= 0 And IsMap($mPet) And $mS.Wow <> $mPet.Wow Then $sMore &= @LF & $HR_SIDES[$i] & " Wow badge shows " & _
-				$mS.Wow & ", game data says " & $mPet.Wow & " for " & $mS.Species & ": using " & $mS.Wow & "."
+		If $mS.Wow >= 0 And IsMap($mPet) And $mS.Wow <> $mPet.Wow Then $sWow &= "; " & $sSide & " Wow badge " & $mS.Wow & " (game data " & $mPet.Wow & ")"
 		_PT_HatchSet($i, $mS.Species, $mS.Name, $mS.Wow)
 	Next
 	_HR_Pools()
 	_HR_LearnLine()
-	_PD_Log("Read " & ($m.Kiosk ? "kiosk" : "hatch") & ": " & $asSp[0] & " " & ChrW(0xD7) & " " & $asSp[1] & ($m.Cost = "" ? "" : ", cost " & $m.Cost) & ". See the Hatch tab.")
-	If $sBad <> "" Then $sMore &= @LF & "Couldn't read " & $sBad & ", please check"
-	For $s In StringSplit(StringTrimLeft($sMore, 1), @LF, 2)
-		If $s <> "" Then _PD_Log($s)
-	Next
+	; e.g. "Read kiosk: Tanuki × Frontier Dragon, cost 104997; left Wow badge 9 (game data 8); couldn't read left name, please check"
+	_PD_Log("Read " & ($m.Kiosk ? "kiosk" : "hatch") & ": " & $asSp[0] & " " & ChrW(0xD7) & " " & $asSp[1] & ($m.Cost = "" ? "" : ", cost " & $m.Cost) & _
+			$sWow & ($sBad = "" ? ". See the Hatch tab." : "; couldn't read " & $sBad & ", please check"))
 EndFunc
 
 Func _HR_OnReadAgain()
@@ -95,7 +90,7 @@ Func _HR_OnReadAgain()
 	_PD_Log($HR_ASK)
 EndFunc
 
-; The Pet tab's "Still to learn" line, from the last hatch read's side that is the Pet tab's pet: same name (both
+; The Pet tab's "To learn" line, from the last hatch read's side that is the Pet tab's pet: same name (both
 ; read, the hatch one 3 of 3) and species. Empty otherwise, or when that side has an unread slot.
 Func _HR_LearnLine()
 	Local $s = "", $mP = $g_mPPRead
@@ -104,8 +99,11 @@ Func _HR_LearnLine()
 			Local $mS = $g_mHRRead[$sKey]
 			If $mS.Name <> $mP.Name Or $mS.Species <> $mP.Species Then ContinueLoop
 			Local $sLeft = _RL_StillToLearn($mS)
-			If $sLeft <> "" Then $s = "Still to learn: " & $sLeft & "; commoner ones come up more often."
+			If $sLeft <> "" Then $s = "To learn: " & $sLeft
 		Next
 	EndIf
+	; the reminder only when the whole line fits the label on one line
+	Local $aPos = ControlGetPos($g_hPTPet, "", $g_idPPLearn), $sMore = $s & " (commoner ones come up more often)"
+	If $s <> "" And IsArray($aPos) And _PS2_TextWidth($g_idPPLearn, $sMore) <= $aPos[2] Then $s = $sMore
 	_PT_Set($g_idPPLearn, $s)
 EndFunc

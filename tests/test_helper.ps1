@@ -190,7 +190,7 @@ try {
             foreach ($k in 'wl', 'wr') {
                 $f = "$($m[$k])" -split ' '
                 $want = if ($k -eq 'wl') { $pair[1] } else { $pair[2] }
-                Check ($f.Count -eq 3 -and [int]$f[0] -eq $want -and [double]$f[1] -le 30 -and [double]$f[2] -ge 1.2 * [double]$f[1]) "badge $k on $(Split-Path -Leaf $pair[0]): Wow $want clearly best ($($m[$k]))"
+                Check ($f.Count -eq 3 -and [int]$f[0] -eq $want -and [double]$f[1] -le 30 -and [double]$f[2] -ge 1.25 * [double]$f[1]) "badge $k on $(Split-Path -Leaf $pair[0]): Wow $want clearly best ($($m[$k]))"
                 $got.Add("$($m[$k])")
             }
         }

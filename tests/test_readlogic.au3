@@ -207,6 +207,20 @@ For $i = 0 To 1
 	$mL = $mH.Left
 	_Assert(($mL.Slots)[0] = $aSay[$i][1] And _ArrayToString($mL.Bad, ",") = ($aSay[$i][1] = "" ? "Slot 1" : ""), "OCR says " & $aSay[$i][0] & ", ink says Epic -> slot 1 '" & ($mL.Slots)[0] & "'")
 Next
+; OCR agreeing on a rarity word the ink doesn't confirm: unread (the ink is a near miss, or the row is learned)
+Local $aNoInk[3][4] = [["-RAR", "-RAR", "ULTRA-RARE", "87 640 0 0"], ["COMMON", "COMMON", "UNCOMMON", "72 620 0 0"], ["EPIC", "EPIC", "", "235 4226 60 454"]]
+For $i = 0 To 2
+	$sTxt = FileRead(@ScriptDir & "\fixtures\ocr_kiosk.txt")
+	For $j = 0 To 2
+		$sTxt = StringRegExpReplace($sTxt, "(?m)^slotL1\t" & ($j + 2) & "\t.*$", "slotL1" & @TAB & ($j + 2) & @TAB & $aNoInk[$i][$j])
+	Next
+	$sTxt = StringRegExpReplace($sTxt, "(?m)^inkL1\tink\t.*$", "inkL1" & @TAB & "ink" & @TAB & $aNoInk[$i][3])
+	FileDelete($sBad)
+	FileWrite($sBad, $sTxt)
+	$mH = _RL_ReadHatch($sBad, $aHSp, $aHTal)
+	$mL = $mH.Left
+	_Assert(($mL.Slots)[0] = "" And _ArrayToString($mL.Bad, ",") = "Slot 1", $aNoInk[$i][0] & "|" & $aNoInk[$i][1] & "|" & $aNoInk[$i][2] & " with ink " & $aNoInk[$i][3] & " -> unread ('" & ($mL.Slots)[0] & "')")
+Next
 FileDelete($sBad)
 _Assert(_RL_ReadHatch(@ScriptDir & "\nope.txt", $aHSp, $aHTal) = "", "ReadHatch: missing file -> empty string")
 _AssertDone()
