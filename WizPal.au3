@@ -24,6 +24,7 @@
 #include "src\PetTools.au3"
 
 Opt("GUIOnEventMode", 1)
+_PD_KeepRunningOnTrayClick()
 
 If _Singleton("WizPal", 1) = 0 Then
 	WinActivate($PD_TITLE)
@@ -120,9 +121,10 @@ EndFunc
 
 ; Saved position if the user dragged the panel before, else beside the game, else centred.
 Func _PD_PlacePanel()
-	Local $aArea = _PD_WorkArea(), $aXY
+	Local $aXY
 	If $g_mSettings.PanelX <> "" And $g_mSettings.PanelY <> "" Then
-		$aXY = _PD_ClampToArea($g_mSettings.PanelX, $g_mSettings.PanelY, 440, 600, $aArea)
+		Local $aSaved[4] = [$g_mSettings.PanelX, $g_mSettings.PanelY, 440, 600]
+		$aXY = _PD_ClampToArea($g_mSettings.PanelX, $g_mSettings.PanelY, 440, 600, _PD_WorkArea($aSaved))
 		$g_bUserMoved = True
 		WinMove($g_hGUI, "", $aXY[0], $aXY[1])
 	ElseIf WinExists($PD_GAME_WINDOW) Then

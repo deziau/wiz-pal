@@ -124,6 +124,26 @@ Func _PD_ClampToArea($iX, $iY, $iW, $iH, $aArea)
 	Return $a
 EndFunc
 
+; Focus with a grace period. Seen in game: explorer.exe can take focus for a moment and give it back on its own.
+; "front" (active) | "grace" (lost less than $PD_FOCUS_GRACE ms ago: keep reading, send nothing) | "lost" (pause).
+Global Const $PD_FOCUS_GRACE = 400
+Func _PD_FocusState($bActive, $fLostMs)
+	If $bActive Then Return "front"
+	Return $fLostMs > $PD_FOCUS_GRACE ? "lost" : "grace"
+EndFunc
+
+; The cursor is parked off the arrows only during a run with the game in front - never after Stop.
+Func _PD_ShouldParkCursor($bStopRequested, $bGameActive)
+	Return $bGameActive And Not $bStopRequested
+EndFunc
+
+; AutoIt pauses a script when its tray icon is clicked, and its default tray Exit skips saving. Timer
+; notifications send players to the tray icon, so turn both off.
+Func _PD_KeepRunningOnTrayClick()
+	Opt("TrayAutoPause", 0)
+	Opt("TrayMenuMode", 1)
+EndFunc
+
 ; Right of the game window (8 px gap, same top), clamped into the work area.
 Func _PD_PanelSpot($aGamePos, $iW, $iH, $aArea)
 	Return _PD_ClampToArea($aGamePos[0] + $aGamePos[2] + 8, $aGamePos[1], $iW, $iH, $aArea)

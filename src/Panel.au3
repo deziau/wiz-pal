@@ -9,6 +9,7 @@
 #include <WinAPI.au3>
 #include <SendMessage.au3>
 #include <WinAPISys.au3>
+#include <WinAPIGdi.au3>
 #include "RunLogic.au3"
 #include "Settings.au3"
 #include "ArtFiles.au3"
@@ -38,16 +39,24 @@ Global $g_mImages[]
 Global $g_bStartRequested = False, $g_bSnapRequested = False, $g_bQuitRequested = False
 Global $g_bUserMoved = False ; the user dragged the panel: keep their position instead of docking beside the game
 
-Func _PD_WorkArea()
-	Local $t = _WinAPI_GetWorkArea()
-	Local $a[4] = [DllStructGetData($t, "Left"), DllStructGetData($t, "Top"), DllStructGetData($t, "Right"), DllStructGetData($t, "Bottom")]
+; Work area [left, top, right, bottom] of the monitor nearest $aRect ([x, y, w, h] like WinGetPos), so a
+; panel on a second monitor stays there; a rect on no monitor (unplugged) gets the nearest one.
+Func _PD_WorkArea($aRect)
+	Local $tR = DllStructCreate($tagRECT)
+	DllStructSetData($tR, 1, $aRect[0])
+	DllStructSetData($tR, 2, $aRect[1])
+	DllStructSetData($tR, 3, $aRect[0] + $aRect[2])
+	DllStructSetData($tR, 4, $aRect[1] + $aRect[3])
+	Local $aInfo = _WinAPI_GetMonitorInfo(_WinAPI_MonitorFromRect($tR))
+	Local $t = IsArray($aInfo) ? $aInfo[1] : _WinAPI_GetWorkArea()
+	Local $a[4] = [DllStructGetData($t, 1), DllStructGetData($t, 2), DllStructGetData($t, 3), DllStructGetData($t, 4)]
 	Return $a
 EndFunc
 
 ; Docks the panel to the right of the game unless the user placed it themselves.
 Func _PD_PanelDock($aGamePos)
 	If $g_bUserMoved Or Not IsArray($aGamePos) Then Return
-	Local $aXY = _PD_PanelSpot($aGamePos, 440, 600, _PD_WorkArea())
+	Local $aXY = _PD_PanelSpot($aGamePos, 440, 600, _PD_WorkArea($aGamePos))
 	WinMove($g_hGUI, "", $aXY[0], $aXY[1])
 EndFunc
 

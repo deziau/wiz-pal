@@ -82,4 +82,21 @@ $hT = TimerInit()
 _Assert(Not _PD_Wait(5000) And TimerDiff($hT) < 200, "wait ends early on stop")
 $g_bStopRequested = False
 
+; Focus grace: explorer.exe can take focus for a moment; under 0.4 s is a flicker (keep reading), not a pause.
+_Assert(_PD_FocusState(True, 0) = "front", "active -> front")
+_Assert(_PD_FocusState(True, 9999) = "front", "active again wins over an old loss")
+_Assert(_PD_FocusState(False, 0) = "grace", "just lost -> grace")
+_Assert(_PD_FocusState(False, 399) = "grace", "under 0.4 s -> grace")
+_Assert(_PD_FocusState(False, 401) = "lost", "over 0.4 s -> lost")
+
+; Cursor parking: never after Stop (the player has taken over), and only while the game is in front.
+_Assert(_PD_ShouldParkCursor(False, True), "running, game in front -> park")
+_Assert(Not _PD_ShouldParkCursor(True, True), "stop requested -> leave the cursor alone")
+_Assert(Not _PD_ShouldParkCursor(False, False), "game not in front -> leave the cursor alone")
+
+; A tray-icon click must not pause the script mid-run, and there is no tray Exit that skips saving.
+_PD_KeepRunningOnTrayClick()
+_Assert(Opt("TrayAutoPause") = 0, "tray click doesn't pause")
+_Assert(Opt("TrayMenuMode") = 1, "no default tray menu (Pause/Exit)")
+
 _AssertDone()

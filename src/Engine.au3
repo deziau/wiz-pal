@@ -220,13 +220,21 @@ EndFunc
 ; Reads one sequence into $aArrows: $iExpected arrows, or (0) until the game goes quiet - see _PD_SequenceDone.
 ; Returns "ok" | "timeout" | "stopped" | "closed" | "paused" | "results".
 Func _PD_ReadArrows($iRound, $iExpected, ByRef $aArrows)
-	Local $aRead[0], $t = TimerInit()
+	Local $aRead[0], $t = TimerInit(), $tLost = 0, $bLost = False
 	$aArrows = $aRead
 	_PD_Show("Reading arrows, round " & $iRound, $aRead, -1, $iRound)
 	While Not _PD_SequenceDone(UBound($aRead), $iExpected, TimerDiff($t))
 		If $g_bStopRequested Then Return "stopped"
 		If Not WinExists($g_hGame) Then Return "closed"
-		If Not _PD_GameInFront() Then ; pixels of a covered game can't be trusted, and arrows shown now are missed
+		; Keep reading through a short focus flicker (the game is still on screen, and a flash lasts only
+		; 0.1-0.2 s); after the grace the game may be covered, so its pixels can't be trusted: pause.
+		If WinActive($g_hGame) Then
+			$bLost = False
+		ElseIf Not $bLost Then
+			$bLost = True
+			$tLost = TimerInit()
+		EndIf
+		If _PD_FocusState(Not $bLost, $bLost ? TimerDiff($tLost) : 0) = "lost" Then
 			Local $p = _PD_PauseUntilBack($iRound)
 			If $p <> "ok" Then Return $p
 			Return "paused"
@@ -342,7 +350,7 @@ EndFunc
 ; rests on Feed after clicking Next), so park the cursor at the top centre of the game first. Only while the
 ; game is in front, so the player's mouse is never moved while they're elsewhere.
 Func _PD_MouseAside()
-	If WinActive($g_hGame) Then MouseMove($g_aGamePos[0] + 400, $g_aGamePos[1] + 40, 0)
+	If _PD_ShouldParkCursor($g_bStopRequested, WinActive($g_hGame)) Then MouseMove($g_aGamePos[0] + 400, $g_aGamePos[1] + 40, 0)
 EndFunc
 
 ; _PD_WaitScreen with the cursor parked, and the signature pixels logged when the screen doesn't appear.
@@ -411,8 +419,8 @@ EndFunc
 ; Safe: nothing is sent while this waits, and every key and click checks again first.
 Func _PD_GameInFront()
 	Local $t = TimerInit()
-	While Not WinActive($g_hGame)
-		If TimerDiff($t) > 400 Or $g_bStopRequested Or Not WinExists($g_hGame) Then Return False
+	While _PD_FocusState(WinActive($g_hGame), TimerDiff($t)) <> "front"
+		If _PD_FocusState(False, TimerDiff($t)) = "lost" Or $g_bStopRequested Or Not WinExists($g_hGame) Then Return False
 		Sleep(10)
 	WEnd
 	Return True
