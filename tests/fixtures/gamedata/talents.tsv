@@ -1,0 +1,6 @@
+﻿name	template	effect	stat1	stat2	stat3	mod	kind	school	perpoint	unit
+Pain-Bringer	Talent-Damage-All01	PetTalentAllDamage01	Strength	Will	Power	0.5	damage	All	0.005	pct
+Pain-Giver	Talent-Damage-All02	PetTalentAllDamage02	Strength	Will	Power	0.5	damage	All	0.01	pct
+Spell-Proof	Talent-Resist-All02	PetTalentAllReduceDamage02	Agility	Strength	Power	0.5	resist	All	0.016	pct
+Blocker	Talent-Block-All01	PetTalentAllBlock01	Intellect	Will	Power	0.5	block	All	0.036	flat
+Amplifier	Talent-Combat-Amplify-01	ProvideCombatTrigger					maycast			

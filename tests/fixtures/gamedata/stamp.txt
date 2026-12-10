@@ -1,0 +1,3 @@
+Root.wad|1000|20260101000000
+_Shared-WorldData.wad|missing|
+helper|1
