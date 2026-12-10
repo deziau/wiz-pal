@@ -8,6 +8,10 @@ Local $a2[3] = ["20", "", "205"]
 _Assert(_RL_Vote($a2) = "", "vote no agreement")
 Local $a3[3] = ["101/1128", "01/112", "101/1128"]
 _Assert(_RL_Vote($a3) = "101/1128", "vote fraction")
+Local $a4[4] = ["A", "A", "B", "B"]
+_Assert(_RL_Vote($a4) = "", "vote two pairs")
+Local $a5[3] = ["231", "231", "205"]
+_Assert(_RL_Vote($a5) = "231", "vote majority")
 
 ; ParseStat
 Local $r = _RL_ParseStat("MAX (231)")
@@ -19,6 +23,11 @@ _Assert(IsArray($r) And $r[0] = 180 And $r[1] = 231, "stat 180/231")
 $r = _RL_ParseStat("MAX (2O5)")
 _Assert(IsArray($r) And $r[0] = 205 And $r[1] = 205, "stat O as 0")
 _Assert(_RL_ParseStat("MAX") = "", "stat MAX alone")
+_Assert(_RL_ParseStat("(II)") = "", "stat no real digit")
+_Assert(_RL_ParseStat("(OO)") = "", "stat OO")
+_Assert(_RL_ParseStat("lI/OO") = "", "stat lI/OO")
+_Assert(_RL_ParseStat("250/231") = "", "stat cur above max")
+_Assert(_RL_ParseStat("0/0") = "", "stat max zero")
 
 ; ParseFraction
 $r = _RL_ParseFraction("1466/2125")
@@ -26,6 +35,9 @@ _Assert(IsArray($r) And $r[0] = 1466 And $r[1] = 2125, "fraction 1466/2125")
 $r = _RL_ParseFraction("01/112")
 _Assert(IsArray($r) And $r[0] = 1 And $r[1] = 112, "fraction 01/112")
 _Assert(_RL_ParseFraction("nothing") = "", "fraction none")
+_Assert(_RL_ParseFraction("lI/OO") = "", "fraction no real digit")
+_Assert(_RL_ParseFraction("5/0") = "", "fraction b zero")
+_Assert(_RL_ParseFraction("7/6") = "", "fraction a above b")
 
 ; Normalise
 _Assert(_RL_Normalise("Pain-Brinc" & ChrW(0xC6) & "r 5") = "PAINBRINCERS", "normalise")

@@ -1,6 +1,7 @@
 #include-once
 ; OCR reading logic: voting across zoom levels, number parsing, fuzzy names, digit masks.
 ; Pure logic: no game or GUI access.
+; Digit mask maps (_RL_Digits): AutoIt Map, keys are the strings "0".."9", values are glyph strings.
 
 ; The reading that at least 2 non-empty readings agree on (spaces removed, upper case), else "".
 Func _RL_Vote($aReads)
@@ -10,13 +11,19 @@ Func _RL_Vote($aReads)
 	For $i = 0 To $n - 1
 		$a[$i] = StringUpper(StringStripWS($aReads[$i], 8))
 	Next
+	Local $sWin = ""
 	For $i = 0 To $n - 2
 		If $a[$i] = "" Then ContinueLoop
 		For $j = $i + 1 To $n - 1
-			If $a[$j] == $a[$i] Then Return $a[$i]
+			If $a[$j] == $a[$i] Then
+				; two different values each seen twice: no verdict
+				If $sWin <> "" And Not ($sWin == $a[$i]) Then Return ""
+				$sWin = $a[$i]
+				ExitLoop
+			EndIf
 		Next
 	Next
-	Return ""
+	Return $sWin
 EndFunc
 
 ; OCR's O -> 0 and l/I -> 1 inside a number.
@@ -26,17 +33,19 @@ EndFunc
 
 ; [a, b] from "a/b", else "".
 Func _RL_ParseFraction($s)
-	Local $m = StringRegExp($s, "([0-9OlI]+)\s*/\s*([0-9OlI]+)", 1)
+	Local $m = StringRegExp($s, "([OlI]*[0-9][0-9OlI]*)\s*/\s*([OlI]*[0-9][0-9OlI]*)", 1)
 	If @error Then Return ""
 	Local $r[2] = [_RL_FixNum($m[0]), _RL_FixNum($m[1])]
+	If $r[1] <= 0 Or $r[0] > $r[1] Then Return ""
 	Return $r
 EndFunc
 
 ; [cur, max] from "MAX (231)" / "x (205)" (both = 231) or "180/231"; else "".
 Func _RL_ParseStat($s)
-	Local $m = StringRegExp($s, "\(\s*([0-9OlI]+)\s*\)", 1)
+	Local $m = StringRegExp($s, "\(\s*([OlI]*[0-9][0-9OlI]*)\s*\)", 1)
 	If Not @error Then
 		Local $v = _RL_FixNum($m[0])
+		If $v <= 0 Then Return ""
 		Local $r[2] = [$v, $v]
 		Return $r
 	EndIf
