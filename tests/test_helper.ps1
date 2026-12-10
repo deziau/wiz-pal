@@ -55,6 +55,8 @@ try {
     Check ([WizData]::Str($o[$hStr]) -eq '1260m') 'ParseBind: string round-trips'
     Check ([WizData]::Str([WizData]::Find($o, $hStr)) -eq '1260m') 'Find locates a property'
 } finally { Remove-Item $tmpWad -ErrorAction SilentlyContinue }
+Check ([WizData]::StampText("A|1|2`r`nB|missing|", 'x', 'y') -ceq "A|1|2`r`nB|missing|`r`nhelper|1`r`n") 'StampText: a given stamp as it is, plus helper|1'
+Check ([WizData]::StampText('', "$env:TEMP\nope_$PID\Root.wad", "$env:TEMP\nope_$PID\_Shared-WorldData.wad") -ceq "Root.wad|missing|`r`n_Shared-WorldData.wad|missing|`r`nhelper|1`r`n") 'StampText: no stamp given, the helper stamps the wads'
 Check ([WizData]::ParseDuration('16d0h0m') -eq 1382400 -and [WizData]::ParseDuration('1d12h0s') -eq 129600 -and [WizData]::ParseDuration('5m') -eq 300 -and [WizData]::ParseDuration('x') -eq -1) 'ParseDuration'
 
 # --- ocr on the saved pet window capture (gitignored, so skipped on other PCs)
@@ -202,10 +204,19 @@ try {
         Check ("$($m['wl'])" -eq '' -and $script:ocrCode -eq 0) 'badge without icons: empty reading, exit 0'
     } else { Write-Output 'SKIP badges: hatch captures not found' }
 
-    $stamp = [IO.File]::ReadAllLines((Join-Path $out 'stamp.txt'))
-    Check ($stamp[-1] -eq 'helper|1') 'stamp.txt ends with helper|1'
-    Check ($stamp[0] -match '^Root\.wad\|\d+\|\d{14}$' -and $stamp[1] -match '^_Shared-WorldData\.wad\|') 'stamp.txt wad lines'
+    $stampLines = [IO.File]::ReadAllLines((Join-Path $out 'stamp.txt'))
+    Check ($stampLines[-1] -eq 'helper|1') 'stamp.txt ends with helper|1'
+    Check ($stampLines[0] -match '^Root\.wad\|\d+\|\d{14}$' -and $stampLines[1] -match '^_Shared-WorldData\.wad\|') 'stamp.txt wad lines'
     Check (-not (Test-Path (Join-Path $out '*.tmp'))) 'no .tmp files left'
+
+    # Wiz Pal passes its own stamp (AutoIt's FileGetTime, which can differ from .NET's by an hour across DST): it is
+    # written as given, plus helper|1
+    $given = "Root.wad|5|20260610083336`r`n_Shared-WorldData.wad|missing|"
+    $out2 = Join-Path $env:TEMP "wizpal_cache2_$PID"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $helper build -Game $game -Out $out2 -Stamp $given 2>&1 | Out-Null
+    $got = if (Test-Path "$out2\stamp.txt") { [IO.File]::ReadAllText("$out2\stamp.txt") } else { '' }
+    Check ($LASTEXITCODE -eq 0 -and $got -ceq "$given`r`nhelper|1`r`n") "a passed stamp is written verbatim ($($got -replace "`r`n", ' / '))"
+    Remove-Item $out2 -Recurse -Force -ErrorAction SilentlyContinue
 
     # A missing install fails with exit 1 and error.txt
     $bad = Join-Path $env:TEMP "wizpal_bad_$PID"

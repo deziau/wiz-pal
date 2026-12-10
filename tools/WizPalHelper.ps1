@@ -1,5 +1,7 @@
 # Wiz Pal helper. Reads the player's own Wizard101 install (read-only) and writes a cache for Wiz Pal.
-#   WizPalHelper.ps1 build -Game <install root> -Out <cache dir> [-Lang en-US]
+#   WizPalHelper.ps1 build -Game <install root> -Out <cache dir> [-Lang en-US] [-Stamp <wad lines>]
+#     -Stamp: Wiz Pal's own stamp of the two wads, written to stamp.txt as given so both agree on file times across
+#     daylight-saving changes. Without it (manual runs) the helper stamps the wads itself.
 #   WizPalHelper.ps1 ocr -Png <file> -Regions "name:x,y,w,h[:mode];..." -Out <file> [-Icons <cache icons dir>]
 #     Windows OCR of each region at 2x, 3x and 4x zoom; writes one "name<TAB>scale<TAB>text" line per region per scale.
 #     mode dark: dark pixels (luminance < 90) black, the rest white, before the OCR.
@@ -9,7 +11,7 @@
 #       region (mean colour difference, lower is closer), its score and the runner-up's. Empty without the icons.
 # Exit 0 = success; 1 = failed (build: Out\error.txt says why; ocr: stderr); 2 = unknown command.
 # Dot-source it (". WizPalHelper.ps1") to load the [WizData] class without running anything.
-param([Parameter(Position=0)][string]$Command, [string]$Game, [string]$Out, [string]$Lang = 'en-US', [string]$Png, [string]$Regions, [string]$Icons)
+param([Parameter(Position=0)][string]$Command, [string]$Game, [string]$Out, [string]$Lang = 'en-US', [string]$Png, [string]$Regions, [string]$Icons, [string]$Stamp)
 
 $src = @'
 using System;
@@ -469,9 +471,14 @@ public static class WizData {
         if (!f.Exists) return f.Name + "|missing|";
         return f.Name + "|" + f.Length + "|" + f.LastWriteTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
     }
+    // stamp.txt: the given wad lines as they are (Wiz Pal's clock), else the helper's own, then helper|1.
+    public static string StampText(string given, string rootWad, string sharedWad) {
+        string wads = string.IsNullOrEmpty(given) ? StampLine(rootWad) + "\r\n" + StampLine(sharedWad) : given;
+        return wads + "\r\nhelper|1\r\n";
+    }
 
     // ---------- build
-    public static void Build(string game, string outDir, string lang, TextWriter log) {
+    public static void Build(string game, string outDir, string lang, TextWriter log, string stampGiven = null) {
         var t0 = DateTime.Now;
         string gd = Path.Combine(game, "Data", "GameData");
         string rootWad = Path.Combine(gd, "Root.wad"), sharedWad = Path.Combine(gd, "_Shared-WorldData.wad");
@@ -480,7 +487,7 @@ public static class WizData {
         foreach (var f in new[] { "stamp.txt", "error.txt" }) File.Delete(Path.Combine(outDir, f));
         if (string.IsNullOrEmpty(lang)) lang = "en-US";
         // Taken before reading, so a patch that lands mid-build leaves the cache stale rather than wrongly fresh.
-        string stamp = StampLine(rootWad) + "\r\n" + StampLine(sharedWad) + "\r\nhelper|1\r\n";
+        string stamp = StampText(stampGiven, rootWad, sharedWad);
 
         using (var fs = Open(rootWad)) {
             var entries = ReadIndex(fs);
@@ -601,7 +608,7 @@ public static class WizData {
                     if (chain[i][2] == "0") break; // last stage (Elder): nothing follows
                     long secs = ParseDuration(chain[i][3]);
                     if (secs <= 0) { log.WriteLine("skipped plant stage " + chain[i][0] + ": time '" + chain[i][3] + "'"); continue; }
-                    string stage = chain.Count == 5 ? PlantStages[i] : "Stage " + (i + 1);
+                    string stage = chain.Count == 5 && i < PlantStages.Length ? PlantStages[i] : "Stage " + (i + 1);
                     plantRows.Add(new[] { pn, stage, secs.ToString() });
                 }
             }
@@ -805,7 +812,7 @@ if ($Command -eq 'build') {
     if (-not $Out) { [Console]::Error.WriteLine('build needs -Out <cache dir>.'); exit 1 }
     try {
         if (-not $Game) { throw (New-Object BuildError 'No game folder was given.') }
-        [WizData]::Build($Game, $Out, $Lang, [Console]::Out)
+        [WizData]::Build($Game, $Out, $Lang, [Console]::Out, $Stamp)
         exit 0
     } catch {
         $e = $_.Exception

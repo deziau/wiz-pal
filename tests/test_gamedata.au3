@@ -17,6 +17,8 @@ _Assert(Not $p.Exclusive And UBound($p.Talents) = 4 And ($p.Talents)[2] = "Pain-
 _Assert(_GD_Pet("Frontier Dragon").Wow = 10, "Frontier Dragon 10")
 _Assert(_GD_Pet("Balance Hamster").Exclusive, "exclusive flag")
 _Assert(IsMap(_GD_Pet("Piggle (2)")) And _GD_Pet("Piggle (2)").Wow = 4 And _GD_Pet("Piggle").Wow = 1, "Piggle and Piggle (2) are separate rows")
+_Assert(_GD_SiblingDiffers("Piggle") And _GD_SiblingDiffers("Piggle (2)"), "Piggle and Piggle (2) differ in Wow: each has a sibling note")
+_Assert(Not _GD_SiblingDiffers("Rain Gnome") And Not _GD_SiblingDiffers("Nope") And Not _GD_SiblingDiffers(""), "no sibling, unknown or empty -> no note")
 _Assert(_GD_Pet("Nope") = "", "unknown pet -> empty string")
 _Assert(_GD_Pet("Broken Pet") = "" And _GD_Pet("Short Row") = "", "wow 11 and short rows skipped")
 Local $aN = _GD_PetNames()
@@ -54,6 +56,12 @@ FileDelete($sBad & "\levels.tsv")
 FileWrite($sBad & "\pets.tsv", $sPets)
 _Assert(Not _GD_Load($sBad), "missing file -> False")
 
+; a sibling with the same Wow, Exclusive and hatch time needs no note
+Local $sSib = $sTmp & "\sib"
+DirCopy($sFix, $sSib, 1)
+FileWriteLine($sSib & "\pets.tsv", "Rain Gnome (2)" & @TAB & "Y" & @TAB & "9" & @TAB & "0" & @TAB & "Ice" & @TAB & "Egg" & @TAB & "5m" & @TAB & @TAB)
+_Assert(_GD_Load($sSib) And IsMap(_GD_Pet("Rain Gnome (2)")) And Not _GD_SiblingDiffers("Rain Gnome") And Not _GD_SiblingDiffers("Rain Gnome (2)"), "same-valued sibling -> no note")
+
 ; install finder
 Local $sRoot = $sTmp & "\game"
 DirCreate($sRoot & "\Bin")
@@ -76,6 +84,18 @@ _Assert(Not _GD_IsStale($sCache, $sRoot), "LF line endings tolerated")
 FileDelete($sRoot & "\Data\GameData\Root.wad")
 FileWrite($sRoot & "\Data\GameData\Root.wad", "123456789")
 _Assert(_GD_IsStale($sCache, $sRoot), "changed wad -> stale")
+
+; end to end on the real install (skipped on PCs without it): _GD_StartBuild hands the helper our stamp, so the cache
+; it writes is fresh by _GD_IsStale whatever the wads' daylight-saving period
+Local $sReal = "C:\ProgramData\KingsIsle Entertainment\Wizard101"
+If _GD_IsRoot($sReal) Then
+	Local $sOut = $sTmp & "\real"
+	Local $iPid = _GD_StartBuild(@ScriptDir & "\..\tools\WizPalHelper.ps1", $sReal, $sOut)
+	ProcessWaitClose($iPid, 300)
+	_Assert($iPid And Not _GD_IsStale($sOut, $sReal), "a build started by _GD_StartBuild is not stale: " & StringReplace(FileRead($sOut & "\stamp.txt"), @CRLF, " / "))
+Else
+	ConsoleWrite("SKIP real-install stamp: Wizard101 not found" & @CRLF)
+EndIf
 
 DirRemove($sTmp, 1)
 _AssertDone()

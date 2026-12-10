@@ -44,9 +44,12 @@ Func _GD_IsStale($sCacheDir, $sRoot)
 	Return StringStripWS(StringReplace($sHave, @CR, ""), 3) <> StringStripWS(StringReplace($sWant, @CR, ""), 3)
 EndFunc
 
-; Starts the helper hidden and returns at once with its pid (0 on failure).
+; Starts the helper hidden and returns at once with its pid (0 on failure). The stamp is ours, taken just before the
+; launch and written by the helper as given: .NET and FileGetTime disagree by an hour on a wad from the other side of
+; a daylight-saving change, so a helper-made stamp would never match _GD_IsStale's.
 Func _GD_StartBuild($sHelper, $sRoot, $sCacheDir)
-	Return Run('powershell -NoProfile -ExecutionPolicy Bypass -File "' & $sHelper & '" build -Game "' & $sRoot & '" -Out "' & $sCacheDir & '"', "", @SW_HIDE)
+	Return Run('powershell -NoProfile -ExecutionPolicy Bypass -File "' & $sHelper & '" build -Game "' & $sRoot & '" -Out "' & $sCacheDir & _
+			'" -Stamp "' & _GD_StampFor($sRoot) & '"', "", @SW_HIDE)
 EndFunc
 
 ; Reads one TSV into a 2D array of rows (header checked, bad-width rows dropped). Sets $g_sGDError and returns 0 on failure.
@@ -149,6 +152,19 @@ EndFunc
 Func _GD_Pet($sName)
 	If Not MapExists($g_mGDPetRow, $sName) Then Return ""
 	Return $g_aGDPets[$g_mGDPetRow[$sName]]
+EndFunc
+
+; True when another pet shares $sName's name ("Piggle", "Piggle (2)" .. "Piggle (20)") and differs from it in Wow,
+; Exclusive or hatch time, so a pick by name may be the wrong one.
+Func _GD_SiblingDiffers($sName)
+	Local $m = _GD_Pet($sName)
+	If Not IsMap($m) Then Return False
+	Local $sBase = StringRegExpReplace($sName, " \(\d+\)$", "")
+	For $i = 1 To 20
+		Local $o = _GD_Pet($i = 1 ? $sBase : $sBase & " (" & $i & ")")
+		If IsMap($o) And ($o.Wow <> $m.Wow Or $o.Exclusive <> $m.Exclusive Or $o.Hatch <> $m.Hatch) Then Return True
+	Next
+	Return False
 EndFunc
 
 Func _GD_Talent($sName)
