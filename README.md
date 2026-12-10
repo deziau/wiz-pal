@@ -1,6 +1,6 @@
 # Wiz Pal
 
-Helpers for Wizard101 (formerly Pet Dance Pal). Today it plays the **Pet Dance**: it reads the dance arrows on screen and plays them back for you, feeds your pet a snack after each game, and takes turns between the worlds you pick.
+Helpers for Wizard101 (formerly Pet Dance Pal). It plays the **Pet Dance**: it reads the dance arrows on screen and plays them back for you, feeds your pet a snack after each game, and takes turns between the worlds you pick. It also has a **Pet** tab, a **Hatch** tab and **timers**.
 
 ## Download
 
@@ -36,6 +36,29 @@ While running:
 
 **Advanced** shows Color Tolerance (default 15; raise it if arrows aren't being read). **Restore defaults** resets everything. In the log, **Details** adds the arrows read each round and **Copy** copies the log, handy when asking for help. Your choices are saved to `WizPal.ini` next to the exe; settings from Pet Dance Pal and version 1.5 are picked up automatically.
 
+## Pet, Hatch and timers
+
+The panel has three tabs: **Dance**, **Pet** and **Hatch**. A timers strip runs along the bottom of every tab.
+
+**First start.** Wiz Pal reads your own Wizard101 install (pets, talents, plants, icons) into a `WizPal-data` folder next to the exe. This takes a few seconds and happens again after a game patch. It never changes the game's files. Icons and pet data are read from your own Wizard101 install and are not included.
+
+**Pet tab.** Open the pet window in game and Wiz Pal reads it on its own. The game must be at 800×600, with the Talents page showing and nothing covering it.
+- It shows the pet's stats and each talent's value worked out from those stats, plus a hint when a few more points would raise a talent's shown %.
+- If something can't be read it says "check …" instead of guessing.
+- Values for talent kinds that aren't checked against the wiki carry a "≈".
+
+**Hatch tab.** Pick both pets from the list of every pet in your game. It shows:
+- the chance of each body coming back,
+- the baby's Wow Factor for each body,
+- how many hatches give 75, 90 and 99 %,
+- an Exclusive warning.
+
+Press **I hatched it** to add an egg timer. When the two parents' hatch times differ, the timer is labelled "up to". It doesn't predict which talents the baby inherits or which talent a pet learns next: those odds aren't in the game files.
+
+**Timers.** Press **+** to add an Energy, Egg, Plants or Custom timer. When one is due you get a Windows notification from the tray icon. Timers are saved in `WizPal.ini`. Energy is typed in for now, at about 10 minutes per point.
+
+These tools only look at the screen and read files. They never send keys or clicks. Reading the in-game hatch window, the Hatch Kiosk and the energy globe is planned.
+
 ## Troubleshooting
 
 | Panel says | What to do |
@@ -52,6 +75,12 @@ While running:
 Wiz Pal is an unofficial fan tool and is not affiliated with or endorsed by KingsIsle Entertainment. KingsIsle's terms of use don't allow automatic programs that access the game, so using it could put your account at risk.
 
 ## Changelog
+
+**Unreleased**
+- New Pet tab: reads the pet window and works out each talent's value from your stats.
+- New Hatch tab: body chances, Wow Factor per body, hatches needed for 75/90/99 %, Exclusive warning.
+- New timers strip: Energy, Egg, Plants and Custom, with Windows notifications.
+- Game data is read from your own install on first start into `WizPal-data`.
 
 **2.0** - Wiz Pal (formerly Pet Dance Pal)
 - New panel beside the game: live arrows, run status, results counter, log with Details and Copy.
@@ -77,6 +106,16 @@ Wiz Pal is an unofficial fan tool and is not affiliated with or endorsed by King
 ## Credits
 
 Wiz Pal is built on the pet dance script [W101 PD Script](https://github.com/austinwebber/W101-PD-Script) by Austin Webber and Zachary King, which it used as its starting point. Thank you! Their MIT copyright notice is kept in [LICENSE](LICENSE).
+
+## Third-party
+
+Hatch odds and hatch counts are ported from wiz-hatch (MIT), Copyright (c) 2026 wiz-hatch contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Building from source
 
