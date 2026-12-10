@@ -21,6 +21,7 @@
 #include "src\Panel.au3"
 #include "src\Demo.au3"
 #include "src\Engine.au3"
+#include "src\PetTools.au3"
 
 Opt("GUIOnEventMode", 1)
 
@@ -38,6 +39,7 @@ Global $g_mSettings = _PD_LoadSettings($PD_INI)
 _PD_BuildPanel()
 _PD_PanelApply($g_mSettings)
 _PD_PlacePanel()
+_PT_Init()
 GUIRegisterMsg(0x0232, "_PD_OnExitSizeMove") ; WM_EXITSIZEMOVE: the user dragged the panel
 GUISetState(@SW_SHOW, $g_hGUI)
 _PD_Log("Settings loaded. Q stops an active run.")

@@ -20,6 +20,8 @@ _Assert(FileExists($sDir & "\WizPal.exe"), "exe copied")
 ; Pet Dance Pal settings (Games=7, no world picked) must be carried over in preference to the older 1.5 file
 FileWrite($sDir & "\PetDancePal.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF)
 FileWrite($sDir & "\PetDanceScript.ini", "[Settings]" & @CRLF & "Games=3" & @CRLF) ; older file: PetDancePal.ini wins
+; pet tools game-data cache: the hand-written fixture. In --demo an existing cache is loaded as-is, never rebuilt.
+DirCopy($sRoot & "\tests\fixtures\gamedata", $sDir & "\WizPal-data", 1)
 
 Local $iPid = Run('"' & $sDir & '\WizPal.exe" --demo', $sDir)
 Local $h = WinWait("Wiz Pal 2.0", "", 10)
@@ -61,6 +63,14 @@ _Assert($bNoAct, "no-activate while running")
 Sleep(1500)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Game 1"), "log shows game 1")
 
+; tabs are locked during a run: clicking Pet leaves the Dance tab (and its Stop button) showing
+Opt("PixelCoordMode", 2)
+WinSetOnTop($h, "", 1)
+ControlClick($h, "", "[CLASS:Static; TEXT:Pet]")
+Sleep(300)
+Local $iGo = _PixelWait(30, 399, $h, 0xF5B83D)
+_Assert(_Near($iGo, 0xF5B83D), "Pet click ignored while running, Stop still visible (got " & Hex($iGo, 6) & ")")
+
 ; paused look: every read arrow tile must be repainted in paused colours (regression: floor background painted over tile 0)
 WinSetOnTop($h, "", 1)
 $t = TimerInit()
@@ -87,6 +97,31 @@ ControlClick($h, "", "[CLASS:Static; TEXT:Copy]")
 Sleep(300)
 _Assert(StringInStr(ClipGet(), "Finished"), "copy log")
 
+; pet tools: Hatch tab with two picked pets from the fixture cache
+ControlClick($h, "", "[CLASS:Static; TEXT:Hatch]")
+Sleep(400)
+; SelectString picks the list item and sends the combo's change notification (plain ControlSetText sends none)
+ControlCommand($h, "", "[CLASS:ComboBox; INSTANCE:1]", "SelectString", "Rain Gnome")
+ControlCommand($h, "", "[CLASS:ComboBox; INSTANCE:2]", "SelectString", "Frontier Dragon")
+Sleep(400)
+_Assert(ControlCommand($h, "", "[CLASS:Static; TEXT:67%]", "IsVisible") = 1, "Hatch: Rain Gnome (Wow 9) x Frontier Dragon (Wow 10) = 67%")
+_Assert(StringInStr(WinGetText($h), "Rain Gnome body"), "Hatch: body line shown")
+_Assert(ControlGetText($h, "", "Edit1") = "1", "Edit1 is still Games with the Hatch tab built")
+_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Finished"), "Edit4 is still the log with the Hatch tab built")
+ControlClick($h, "", "[CLASS:Static; TEXT:Read again]")
+Sleep(300)
+_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Open the hatch window or Hatch Kiosk in game and I'll read it."), "Read again asks for the hatch window")
+WinSetOnTop($h, "", 1)
+WinActivate($h)
+Sleep(300)
+Local $iUnder = _PixelWait(30, 500, $h, 0xF7FAF8)
+_Assert(_Near($iUnder, 0xF7FAF8) And Not _Near($iUnder, 0x132C2B), "log does not paint over the Hatch page (got " & Hex($iUnder, 6) & ")")
+ControlClick($h, "", "[CLASS:Static; TEXT:Dance]")
+Sleep(400)
+$iGo = _PixelWait(30, 399, $h, 0x0F3B3A)
+_Assert(_Near($iGo, 0x0F3B3A) And Not ControlCommand($h, "", "[CLASS:Static; TEXT:Read again]", "IsVisible"), "Dance tab: Start dancing visible again (got " & Hex($iGo, 6) & ")")
+WinSetOnTop($h, "", 0)
+
 ; close
 WinClose($h)
 _Assert(ProcessWaitClose($iPid, 5) = 1, "exits on close")
@@ -100,4 +135,16 @@ Func _Near($iA, $iB)
 		If Abs(BitAND(BitShift($iA, $s), 0xFF) - BitAND(BitShift($iB, $s), 0xFF)) > 12 Then Return False
 	Next
 	Return True
+EndFunc
+
+; Waits up to 2 s for the pixel to match: something else on the desktop (Alt-Tab, a toast) can pass over the panel.
+; A real overpaint by a 2.0 control persists, so it still fails.
+Func _PixelWait($x, $y, $hWnd, $iWant)
+	Local $c, $t = TimerInit()
+	Do
+		$c = PixelGetColor($x, $y, $hWnd)
+		If _Near($c, $iWant) Then ExitLoop
+		Sleep(100)
+	Until TimerDiff($t) > 2000
+	Return $c
 EndFunc
