@@ -4,6 +4,7 @@
 #include "Assert.au3"
 #include <WinAPI.au3>
 #include <WindowsConstants.au3>
+#include <WinAPISysWin.au3>
 #include "..\src\TimerLogic.au3"
 
 ; Wiz Pal allows one copy at a time: if one is already open, the test's copy would exit and the test
@@ -195,10 +196,13 @@ While TimerDiff($t) < 3000 And Not StringInStr(ControlGetText($h, "", "Edit4"), 
 WEnd
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Timer set: Bread"), "Custom: Bread timer set")
 ; a chip's menu: Remove takes the Rain Gnome egg off and Bread moves up into the three chips (Tea stays, still due)
-ControlClick($h, "", "[CLASS:Static; REGEXPTEXT:^Rain Gnome egg ]")
+; the chip text ends in a countdown, so find it by its start (control descriptions have no REGEXPTEXT)
+ControlClick($h, "", _StaticStartingWith($h, "Rain Gnome egg "))
 _Assert(_MenuKey("r"), "chip opens its menu")
 Sleep(400)
-_Assert(Not StringInStr(WinGetText($h), "Rain Gnome egg") And StringInStr(WinGetText($h), "Bread ") And StringInStr(WinGetText($h), "Tea ready"), "Remove: Rain Gnome egg gone, Bread shown, Tea still ready")
+; visible statics only: WinGetText also holds the log, which still says "Timer set: Rain Gnome egg"
+_Assert(_StaticStartingWith($h, "Rain Gnome egg ") = 0, "Remove: Rain Gnome egg chip gone")
+_Assert(_StaticStartingWith($h, "Bread ") <> 0 And _StaticStartingWith($h, "Tea ready") <> 0, "Remove: Bread moves up into the chips, Tea still ready")
 Local $sLog1 = ControlGetText($h, "", "Edit4")
 
 ; close
@@ -257,4 +261,14 @@ Func _MenuKey($sKey)
 		Sleep(50)
 	Until TimerDiff($t) > 3000
 	Return False
+EndFunc
+
+; Handle of the first visible static under $hWnd whose text starts with $sStart, or 0.
+Func _StaticStartingWith($hWnd, $sStart)
+	Local $a = _WinAPI_EnumChildWindows($hWnd, True)
+	If Not IsArray($a) Then Return 0
+	For $i = 1 To $a[0][0]
+		If $a[$i][1] = "Static" And StringLeft(ControlGetText($hWnd, "", $a[$i][0]), StringLen($sStart)) == $sStart Then Return $a[$i][0]
+	Next
+	Return 0
 EndFunc
