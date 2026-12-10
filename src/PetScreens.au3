@@ -145,12 +145,13 @@ Func _PS_YellowRows($hImg, $iX, $iY, $iW, $iH, $iR = 170, $iG = 150, $iB = 110)
 	Local $aRows[$iH]
 	Local $tData = _GDIPlus_BitmapLockBits($hImg, $iX, $iY, $iW, $iH, $GDIP_ILMREAD, $GDIP_PXF32RGB)
 	If @error Or Not IsDllStruct($tData) Then Return $aRows
-	Local $iStride = DllStructGetData($tData, "Stride") / 4
-	Local $tPix = DllStructCreate("dword[" & $iStride * $iH & "]", DllStructGetData($tData, "Scan0"))
+	; A screen capture (HBITMAP) is bottom-up: Stride is negative, so each row is found from Scan0 + y * Stride.
+	Local $iStride = DllStructGetData($tData, "Stride"), $pScan0 = DllStructGetData($tData, "Scan0")
 	For $y = 0 To $iH - 1
+		Local $tPix = DllStructCreate("dword[" & $iW & "]", $pScan0 + $y * $iStride)
 		Local $s = ""
 		For $x = 1 To $iW
-			Local $c = DllStructGetData($tPix, 1, $y * $iStride + $x)
+			Local $c = DllStructGetData($tPix, 1, $x)
 			$s &= (BitAND(BitShift($c, 16), 0xFF) > $iR And BitAND(BitShift($c, 8), 0xFF) > $iG And BitAND($c, 0xFF) < $iB) ? "1" : "0"
 		Next
 		$aRows[$y] = $s
