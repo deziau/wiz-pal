@@ -126,6 +126,11 @@ For $i = 0 To 11
 Next
 _Assert(_RL_Digits($aCut, $mM) = "" And _RL_Digits($aCut2, $mM) = "", "digits: a glyph touching the first or last column fails the read")
 _Assert(_RL_Digits($aStray, $mM) = "13", "digits: a dropped stray pixel in the first column doesn't fail it")
+Local $aSliver = _T_Side($a1, $a3)
+For $i = 0 To 11
+	$aSliver[$i] &= "01"
+Next
+_Assert(_RL_Digits($aSliver, $mM) = "", "digits: a 1-column, 12-row sliver at the right edge (a cut digit) fails the read")
 ; Talent row backgrounds sampled from the pet window capture
 _Assert(_RL_RowKind(0x3D0000) = "T" And _RL_RowKind(0x004308) = "T", "row kind: dark red and dark green rows are learned")
 _Assert(_RL_RowKind(0xB97354) = "?", "row kind: salmon ??? row")

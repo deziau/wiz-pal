@@ -189,7 +189,8 @@ EndFunc
 ; Glyphs with fewer than 15 ink pixels or under 11 rows of ink are dropped first (stray pixels of the globe's frame).
 ; Each remaining glyph and every mask go through _RL_NormGlyph; a glyph matches the nearest mask when that is at most
 ; 40 of 256 pixels away and every other mask at least 12 further. One glyph without a match fails the whole read, and
-; so does a kept glyph touching the first or last column of $aRows: a digit cut by the box edge must not read as another.
+; so does a glyph with 11 or more ink rows touching the first or last column of $aRows, whatever its pixel count: a
+; digit cut by the box edge, even to a sliver, must not read as another number (frame strays are shorter).
 Func _RL_Digits($aRows, $mMasks)
 	If Not IsArray($aRows) Or UBound($aRows) = 0 Then Return ""
 	Local $mNorm[], $bLeft = False, $bRight = False
@@ -203,10 +204,7 @@ Func _RL_Digits($aRows, $mMasks)
 	Next
 	Local $sOut = "", $aG = _RL_Glyphs($aRows)
 	For $j = 0 To UBound($aG) - 1
-		Local $g = $aG[$j]
-		StringReplace($g, "1", "1")
-		If @extended < 15 Then ContinueLoop
-		Local $aR = StringSplit($g, "|", 2), $y0 = -1, $y1 = -1
+		Local $g = $aG[$j], $aR = StringSplit($g, "|", 2), $y0 = -1, $y1 = -1
 		For $y = 0 To UBound($aR) - 1
 			If Not StringInStr($aR[$y], "1") Then ContinueLoop
 			If $y0 < 0 Then $y0 = $y
@@ -214,6 +212,8 @@ Func _RL_Digits($aRows, $mMasks)
 		Next
 		If $y1 - $y0 + 1 < 11 Then ContinueLoop
 		If ($j = 0 And $bLeft) Or ($j = UBound($aG) - 1 And $bRight) Then Return ""
+		StringReplace($g, "1", "1")
+		If @extended < 15 Then ContinueLoop
 		Local $aN = StringSplit(_RL_NormGlyph($g), "", 2), $iBest = 1000000, $iSecond = 1000000, $sKey = ""
 		For $k In MapKeys($mNorm)
 			Local $aM = $mNorm[$k], $d = 0
