@@ -38,6 +38,7 @@ Global $g_idPTBig, $g_idPTComes, $g_idPTBarL, $g_idPTBarR, $g_idPTBodies, $g_idP
 Global $g_idPTSentence, $g_idPTWarn, $g_idPTEggPic, $g_idPTEgg, $g_idPTHatched, $g_idPTReadAgain, $g_idPTChanged
 Global Const $PT_TARGETS[3] = [0.75, 0.9, 0.99]
 #forcedef $g_bDemo ; declared in WizPal.au3
+#include "PetStrip.au3" ; timers strip, after the globals it uses
 
 Func _PT_Init()
 	FileInstall(".\tools\WizPalHelper.ps1", $g_sArtDir & "\WizPalHelper.ps1", 1)
@@ -63,6 +64,7 @@ Func _PT_Init()
 	$g_hPTHatch = _PT_Page()
 	_PT_BuildHatch($W)
 	GUISwitch($g_hGUI)
+	$g_hPTStrip = _PS2_Init()
 
 	GUIRegisterMsg($WM_COMMAND, "_PT_OnCommand")
 	_PT_StartData()
@@ -145,6 +147,7 @@ Func _PT_BuildHatch($W)
 	$g_idPTEggPic = _PT_Pic(14, 446, 24, 24)
 	$g_idPTEgg = _PD_Label("", 44, 446, 170, 24, 0x1D2B2E, $PD_C_PANEL, 9, 700, $SS_CENTERIMAGE)
 	$g_idPTHatched = _PD_Label("I hatched it", 220, 446, 96, 24, 0xFFFFFF, $PD_C_TEAL, 8.5, 700, BitOR($SS_CENTER, $SS_CENTERIMAGE, $SS_NOTIFY))
+	GUICtrlSetOnEvent($g_idPTHatched, "_PS2_OnHatched")
 	$g_idPTReadAgain = _PD_Label("Read again", $W - 14 - 80, 446, 80, 24, $PD_C_TEAL, $PD_C_PANEL, 8.5, 400, BitOR($SS_RIGHT, $SS_CENTERIMAGE, $SS_NOTIFY))
 	GUICtrlSetFont($g_idPTReadAgain, 8.5, 400, 4)
 	GUICtrlSetOnEvent($g_idPTReadAgain, "_PT_OnReadAgain")
@@ -180,8 +183,9 @@ Func _PT_StartData()
 	EndIf
 EndFunc
 
-; Adlib, every second. Loads the new cache once the helper has ended; waits while a dance run is on.
+; Adlib, every second. Updates the timers strip; loads the new cache once the helper has ended; waits while a dance run is on.
 Func _PT_Tick()
+	_PS2_Tick()
 	If $g_iPTBuildPid = 0 Or $g_bRunning Or ProcessExists($g_iPTBuildPid) Then Return
 	$g_iPTBuildPid = 0
 	Local $sErr = StringStripWS(FileRead($g_sPTData & "\error.txt"), 3)

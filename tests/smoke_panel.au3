@@ -4,6 +4,7 @@
 #include "Assert.au3"
 #include <WinAPI.au3>
 #include <WindowsConstants.au3>
+#include "..\src\TimerLogic.au3"
 
 ; Wiz Pal allows one copy at a time: if one is already open, the test's copy would exit and the test
 ; would end up checking the wrong window.
@@ -18,7 +19,10 @@ DirCreate($sDir)
 FileCopy($sRoot & "\WizPal.exe", $sDir & "\WizPal.exe")
 _Assert(FileExists($sDir & "\WizPal.exe"), "exe copied")
 ; Pet Dance Pal settings (Games=7, no world picked) must be carried over in preference to the older 1.5 file
-FileWrite($sDir & "\PetDancePal.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF)
+; WizPal.ini is made by migrating this file, so the timers seeded here arrive in WizPal.ini: Tea past due, Wraith egg in 10 min
+Local $iNow = _TMR_Now()
+FileWrite($sDir & "\PetDancePal.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF & _
+		"[Timers]" & @CRLF & "1=custom|Tea|" & ($iNow - 60) & "|0" & @CRLF & "2=egg|Wraith egg|" & ($iNow + 600) & "|0" & @CRLF)
 FileWrite($sDir & "\PetDanceScript.ini", "[Settings]" & @CRLF & "Games=3" & @CRLF) ; older file: PetDancePal.ini wins
 ; pet tools game-data cache: the hand-written fixture. In --demo an existing cache is loaded as-is, never rebuilt.
 DirCopy($sRoot & "\tests\fixtures\gamedata", $sDir & "\WizPal-data", 1)
@@ -31,6 +35,16 @@ Sleep(500)
 Local $aPos = WinGetPos($h)
 _Assert($aPos[2] = 440 And $aPos[3] = 600, "outer size 440x600 (got " & $aPos[2] & "x" & $aPos[3] & ")")
 _Assert(ControlGetText($h, "", "Edit1") = "7", "migrated Games = 7")
+
+; timers strip: the seeded timers load; a timer that came due while closed is reported once and drawn marigold
+_Assert(StringInStr(WinGetText($h), "Tea ready"), "strip: Tea ready")
+_Assert(StringInStr(WinGetText($h), "Wraith egg 10 min"), "strip: Wraith egg 10 min")
+_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Tea is ready (finished while closed)"), "log: Tea finished while closed")
+Opt("PixelCoordMode", 2)
+WinSetOnTop($h, "", 1)
+Local $aClient = WinGetClientSize($h), $iChip = _PixelWait(10, $aClient[1] - 22, $h, 0xF5B83D)
+_Assert(_Near($iChip, 0xF5B83D), "strip: ready chip is marigold (got " & Hex($iChip, 6) & ")")
+WinSetOnTop($h, "", 0)
 
 ; digits only in Load wait
 ControlSetText($h, "", "Edit2", "")
@@ -60,6 +74,12 @@ While TimerDiff($t) < 3000
 	Sleep(50)
 WEnd
 _Assert($bNoAct, "no-activate while running")
+; the strip notices the run on its next 1 s tick
+$t = TimerInit()
+While TimerDiff($t) < 1500 And ControlCommand($h, "", "[CLASS:Static; TEXT:+]", "IsEnabled") = 1
+	Sleep(50)
+WEnd
+_Assert(ControlCommand($h, "", "[CLASS:Static; TEXT:+]", "IsEnabled") = 0, "strip: + disabled while running")
 Sleep(1500)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Game 1"), "log shows game 1")
 
@@ -84,18 +104,20 @@ Local $aTile = WinGetPos($h), $iTile0 = PixelGetColor(32, 99, $h), $iTile1 = Pix
 _Assert(_Near($iTile0, 0x6E5C1C) And _Near($iTile1, 0x6E5C1C), "paused tiles 0 and 1 drawn (got " & Hex($iTile0, 6) & ", " & Hex($iTile1, 6) & ")")
 WinSetOnTop($h, "", 0)
 $t = TimerInit()
-While TimerDiff($t) < 30000 And Not StringInStr(ControlGetText($h, "", "Edit4"), "Finished")
+While TimerDiff($t) < 30000 And Not StringInStr(ControlGetText($h, "", "Edit4"), "Finished", 1)
 	Sleep(200)
 WEnd
-_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Finished"), "demo finishes")
+_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Finished", 1), "demo finishes")
 Sleep(300)
 _Assert(Not BitAND(_WinAPI_GetWindowLong($h, $GWL_EXSTYLE), $WS_EX_NOACTIVATE), "no-activate cleared after run")
+Sleep(1000)
+_Assert(ControlCommand($h, "", "[CLASS:Static; TEXT:+]", "IsEnabled") = 1, "strip: + enabled after run")
 
 ; copy log
 ClipPut("")
 ControlClick($h, "", "[CLASS:Static; TEXT:Copy]")
 Sleep(300)
-_Assert(StringInStr(ClipGet(), "Finished"), "copy log")
+_Assert(StringInStr(ClipGet(), "Finished", 1), "copy log")
 
 ; pet tools: Hatch tab with two picked pets from the fixture cache
 ControlClick($h, "", "[CLASS:Static; TEXT:Hatch]")
@@ -113,7 +135,15 @@ _Assert(StringInStr(WinGetText($h), "Egg takes 5 min") And Not StringInStr(WinGe
 ControlCommand($h, "", "[CLASS:ComboBox; INSTANCE:2]", "SelectString", "Frontier Dragon")
 Sleep(400)
 _Assert(ControlGetText($h, "", "Edit1") = "1", "Edit1 is still Games with the Hatch tab built")
-_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Finished"), "Edit4 is still the log with the Hatch tab built")
+_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Finished", 1), "Edit4 is still the log with the Hatch tab built")
+; I hatched it with two 5 min parents: a "Rain Gnome egg" timer for 5 min
+ControlCommand($h, "", "[CLASS:ComboBox; INSTANCE:2]", "SelectString", "Piggle")
+Sleep(300)
+ControlClick($h, "", "[CLASS:Static; TEXT:I hatched it]")
+Sleep(400)
+_Assert(StringInStr(WinGetText($h), "Rain Gnome egg 5 min"), "I hatched it: Rain Gnome egg chip, 5 min")
+ControlCommand($h, "", "[CLASS:ComboBox; INSTANCE:2]", "SelectString", "Frontier Dragon")
+Sleep(300)
 ControlClick($h, "", "[CLASS:Static; TEXT:Read again]")
 Sleep(300)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Open the hatch window or Hatch Kiosk in game and I'll read it."), "Read again asks for the hatch window")
@@ -130,11 +160,36 @@ Local $sFocus = ControlGetFocus($h)
 _Assert(Not StringRegExp($sFocus, "^(Edit[5-8]|ComboBox\d)$"), "Dance tab: focus left the Hatch page (got '" & $sFocus & "')")
 WinSetOnTop($h, "", 0)
 
+; "+" menu, Custom: asks a name, then minutes
+WinActivate($h)
+ControlClick($h, "", "[CLASS:Static; TEXT:+]")
+_Assert(_MenuKey("c"), "+ opens its menu")
+Local $hAsk = WinWait("Custom timer", "Name", 5)
+_Assert($hAsk <> 0, "Custom asks for a name")
+ControlSetText($hAsk, "", "Edit1", "Bread")
+ControlClick($hAsk, "", "Button1")
+$hAsk = WinWait("Custom timer", "Minutes", 5)
+_Assert($hAsk <> 0, "Custom asks for minutes")
+ControlSetText($hAsk, "", "Edit1", "90")
+ControlClick($hAsk, "", "Button1")
+$t = TimerInit()
+While TimerDiff($t) < 3000 And Not StringInStr(ControlGetText($h, "", "Edit4"), "Timer set: Bread")
+	Sleep(100)
+WEnd
+_Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Timer set: Bread"), "Custom: Bread timer set")
+; a chip's menu: Remove takes Tea off and Bread moves up into the three chips
+ControlClick($h, "", "[CLASS:Static; TEXT:Tea ready]")
+_Assert(_MenuKey("r"), "chip opens its menu")
+Sleep(400)
+_Assert(Not StringInStr(WinGetText($h), "Tea ready") And StringInStr(WinGetText($h), "Bread "), "Remove: Tea gone, Bread shown")
+
 ; close
 WinClose($h)
 _Assert(ProcessWaitClose($iPid, 5) = 1, "exits on close")
 _Assert(Not FileExists(@TempDir & "\WizPal"), "temp art removed")
 _Assert(IniRead($sDir & "\WizPal.ini", "LastRun", "Summary", "") <> "", "last run saved")
+Local $aRows = IniReadSection($sDir & "\WizPal.ini", "Timers")
+_Assert(IsArray($aRows) And $aRows[0][0] = 3, "[Timers] holds 3 rows after close (Wraith egg, Rain Gnome egg, Bread)")
 DirRemove($sDir, 1)
 _AssertDone()
 
@@ -155,4 +210,22 @@ Func _PixelWait($x, $y, $hWnd, $iWant)
 		Sleep(100)
 	Until TimerDiff($t) > 2000
 	Return $c
+EndFunc
+
+; Picks a popup menu item by its underlined letter. The key goes to Wiz Pal's own visible menu window, never the game
+; (a hidden #32768 window from an earlier menu can linger, so wait for a visible one of the panel's process).
+Func _MenuKey($sKey)
+	Local $t = TimerInit()
+	Do
+		Local $a = WinList("[CLASS:#32768]")
+		For $i = 1 To $a[0][0]
+			If WinGetProcess($a[$i][1]) = $iPid And BitAND(WinGetState($a[$i][1]), 2) Then
+				Sleep(100)
+				ControlSend($a[$i][1], "", "", $sKey)
+				Return True
+			EndIf
+		Next
+		Sleep(50)
+	Until TimerDiff($t) > 3000
+	Return False
 EndFunc
