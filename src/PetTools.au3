@@ -373,12 +373,11 @@ Func _PT_HatchUpdate()
 	_PT_Set($g_idPTEgg, _PT_EggText($aPet[0], $aPet[1]))
 EndFunc
 
-; Which parent's hatch time applies isn't known: equal times are certain, else remind at the longer ("up to").
+; The egg rule is _TMR_EggTime: equal parents' times are certain, else the longer one, "up to".
 Func _PT_EggText($mL, $mR)
-	If Not IsMap($mL) Or Not IsMap($mR) Then Return ""
-	Local $iL = _TMR_ParseDuration($mL.Hatch), $iR = _TMR_ParseDuration($mR.Hatch)
-	If $iL < 0 Or $iR < 0 Then Return ""
-	Return "Egg takes " & ($iL = $iR ? "" : "up to ") & _PT_DurationText($iL > $iR ? $iL : $iR)
+	Local $a = (IsMap($mL) And IsMap($mR)) ? _TMR_EggTime($mL.Hatch, $mR.Hatch) : ""
+	If Not IsArray($a) Then Return ""
+	Return "Egg takes " & ($a[1] ? "up to " : "") & _PT_DurationText($a[0])
 EndFunc
 
 ; 300 -> "5 min", 75600 -> "21 h", 93600 -> "1 d 2 h".

@@ -19,7 +19,7 @@ Global Const $PS2_SS_ENDELLIPSIS = 0x4000
 Global Const $PS2_KINDS[4] = ["energy", "egg", "plant", "custom"]
 Global Const $PS2_ICONS[4] = ["Art_Energy", "Art_Inspect_EggHatch", "Icon_Gardening", "Icon_Timer_Med"]
 Global $g_aPS2T[0][4] ; sorted by due time; see TimerLogic.au3 for the columns
-Global $g_mPS2Told[] ; timers already notified, by _PS2_Key
+Global $g_iPS2Seen = 0, $g_iPS2Saved = 0 ; when the strip last looked (ini [TimersSeen] Last), and when that was last written
 Global $g_aidPS2Bg[3], $g_aidPS2Pic[3], $g_aidPS2Txt[3], $g_sPS2Shown = "-"
 Global $g_idPS2Plus, $g_idPS2Hint, $g_iPS2Busy = -1
 Global $g_sPS2Ini = @ScriptDir & "\WizPal.ini" ; = $PD_INI, which WizPal.au3 declares after its includes (Au3Check would warn)
@@ -51,20 +51,28 @@ Func _PS2_Init()
 	GUISwitch($g_hGUI)
 
 	$g_aPS2T = _TMR_Sort(_TMR_Load($g_sPS2Ini))
-	Local $iNow = _TMR_Now()
-	For $r = 0 To UBound($g_aPS2T) - 1
-		If $g_aPS2T[$r][2] <= $iNow Then _PS2_Notify($r, " (finished while closed)")
-	Next
-	_PS2_Draw($iNow)
+	$g_iPS2Seen = Int(IniRead($g_sPS2Ini, "TimersSeen", "Last", "0"))
+	_PS2_Announce(_TMR_Now(), " (finished while closed)")
 	Return $h
 EndFunc
 
 ; Called every second from _PT_Tick, also during a dance run: no screen reading, no focus changes.
 Func _PS2_Tick()
-	Local $iNow = _TMR_Now()
-	For $r = 0 To UBound($g_aPS2T) - 1
-		If $g_aPS2T[$r][2] <= $iNow And Not MapExists($g_mPS2Told, _PS2_Key($r)) Then _PS2_Notify($r)
+	_PS2_Announce(_TMR_Now())
+EndFunc
+
+; Announces each timer once, when it crosses its due time (across restarts too: [TimersSeen] Last). Writes Last after
+; an announcement, else at most once a minute.
+Func _PS2_Announce($iNow, $sSuffix = "")
+	Local $aR = _TMR_ToAnnounce($g_aPS2T, $g_iPS2Seen, $iNow)
+	For $r In $aR
+		_PS2_Notify($g_aPS2T[$r][0], $g_aPS2T[$r][1], $g_aPS2T[$r][3], $sSuffix)
 	Next
+	$g_iPS2Seen = $iNow
+	If UBound($aR) > 0 Or $iNow - $g_iPS2Saved >= 60 Then
+		IniWrite($g_sPS2Ini, "TimersSeen", "Last", $iNow)
+		$g_iPS2Saved = $iNow
+	EndIf
 	_PS2_Draw($iNow)
 EndFunc
 
@@ -72,15 +80,14 @@ Func _PS2_Key($r)
 	Return $g_aPS2T[$r][0] & "|" & $g_aPS2T[$r][1] & "|" & $g_aPS2T[$r][2]
 EndFunc
 
-; Once per timer: a tray balloon (no focus taken) and a log line.
-Func _PS2_Notify($r, $sSuffix = "")
-	$g_mPS2Told[_PS2_Key($r)] = 1
-	Local $sLabel = $g_aPS2T[$r][1], $s
-	Switch $g_aPS2T[$r][0]
+; A tray balloon (no focus taken) and a log line.
+Func _PS2_Notify($sKind, $sLabel, $iFlag, $sSuffix = "")
+	Local $s
+	Switch $sKind
 		Case "energy"
 			$s = $sLabel
 		Case "egg"
-			$s = "Your " & $sLabel & " is ready to collect"
+			$s = "Your " & $sLabel & ($iFlag = 2 ? " should be" : " is") & " ready to collect"
 		Case Else
 			$s = $sLabel & " is ready"
 	EndSwitch
@@ -100,7 +107,7 @@ Func _PS2_Draw($iNow)
 	For $i = 0 To $iShow - 1
 		Local $sWhen = _TMR_Wording($iNow, $g_aPS2T[$i][2])
 		$abReady[$i] = ($sWhen = "ready")
-		$asText[$i] = $g_aPS2T[$i][1] & " " & (($g_aPS2T[$i][3] And Not $abReady[$i]) ? "~" : "") & $sWhen
+		$asText[$i] = $g_aPS2T[$i][1] & " " & ($abReady[$i] ? "" : _PS2_FlagMark($g_aPS2T[$i][3])) & $sWhen
 		$asIcon[$i] = _PT_Icon($PS2_ICONS[_PS2_KindIndex($g_aPS2T[$i][0])])
 		If Not FileExists($asIcon[$i]) Then $asIcon[$i] = "" ; icons can arrive later, with the game data
 		$sAll &= $abReady[$i] & "|" & $asIcon[$i] & "|" & $asText[$i] & @LF
@@ -132,7 +139,8 @@ Func _PS2_Draw($iNow)
 		GUICtrlSetBkColor($g_aidPS2Txt[$i], $iBk)
 		GUICtrlSetColor($g_aidPS2Txt[$i], $abReady[$i] ? $PD_C_TEAL : $PD_C_SEA)
 		GUICtrlSetData($g_aidPS2Txt[$i], $asText[$i])
-		GUICtrlSetTip($g_aidPS2Txt[$i], $asText[$i] & ($g_aPS2T[$i][3] ? " (about)" : ""))
+		Local $aTip[3] = ["", " (about)", " (up to)"]
+		GUICtrlSetTip($g_aidPS2Txt[$i], $asText[$i] & $aTip[$g_aPS2T[$i][3]])
 		GUICtrlSetState($g_aidPS2Bg[$i], $GUI_SHOW)
 		GUICtrlSetState($g_aidPS2Txt[$i], $GUI_SHOW)
 		GUICtrlSetState($g_aidPS2Pic[$i], $asIcon[$i] <> "" ? $GUI_SHOW : $GUI_HIDE)
@@ -150,6 +158,13 @@ Func _PS2_TextWidth($id, $s)
 	Return DllStructGetData($tSize, "X")
 EndFunc
 
+; Before the time: "~" about, the less-or-equal sign up to.
+Func _PS2_FlagMark($iFlag)
+	If $iFlag = 1 Then Return "~"
+	If $iFlag = 2 Then Return ChrW(0x2264)
+	Return ""
+EndFunc
+
 Func _PS2_KindIndex($sKind)
 	For $k = 0 To 3
 		If $PS2_KINDS[$k] = $sKind Then Return $k
@@ -159,17 +174,19 @@ EndFunc
 
 ; ---- adding and removing (each change is saved) ----
 
-Func _PS2_Add($sKind, $sLabel, $iDue, $bAbout)
+; $iFlag: 0 exact, 1 about, 2 up to.
+Func _PS2_Add($sKind, $sLabel, $iDue, $iFlag)
 	Local $n = UBound($g_aPS2T)
 	ReDim $g_aPS2T[$n + 1][4]
 	$g_aPS2T[$n][0] = $sKind
 	$g_aPS2T[$n][1] = StringRegExpReplace($sLabel, "[\r\n|]", " ")
 	$g_aPS2T[$n][2] = $iDue
-	$g_aPS2T[$n][3] = $bAbout ? 1 : 0
+	$g_aPS2T[$n][3] = $iFlag
 	$g_aPS2T = _TMR_Sort($g_aPS2T)
 	_TMR_Save($g_sPS2Ini, $g_aPS2T)
-	Local $iNow = _TMR_Now()
-	_PD_Log("Timer set: " & $sLabel & ", ready " & ($iDue <= $iNow ? "now" : ($bAbout ? "in about " : "in ") & _PT_DurationText($iDue - $iNow)) & ".")
+	Local $iNow = _TMR_Now(), $aIn[3] = ["in ", "in about ", "in up to "]
+	_PD_Log("Timer set: " & $sLabel & ", ready " & ($iDue <= $iNow ? "now" : $aIn[$iFlag] & _PT_DurationText($iDue - $iNow)) & ".")
+	If $iDue <= $g_iPS2Seen Then _PS2_Notify($sKind, $sLabel, $iFlag) ; already past the announcing window
 	_PS2_Draw($iNow)
 EndFunc
 
@@ -189,17 +206,14 @@ Func _PS2_Remove($r, $sKind = "")
 	_PS2_Draw(_TMR_Now())
 EndFunc
 
-; Hatch page "I hatched it". Which parent's hatch time applies isn't known: equal times are certain, else the longer ("up to").
+; Hatch page "I hatched it": the egg rule (_TMR_EggTime); parents with different times give an "up to" timer.
 Func _PS2_OnHatched()
 	If $g_bRunning Then Return
-	Local $aSec[2], $sLeft = StringStripWS(GUICtrlRead($g_aidPTCombo[0]), 3)
-	For $i = 0 To 1
-		Local $m = _GD_Pet(StringStripWS(GUICtrlRead($g_aidPTCombo[$i]), 3))
-		$aSec[$i] = IsMap($m) ? _TMR_ParseDuration($m.Hatch) : -1
-		If $aSec[$i] < 0 Then Return _PT_Status("Pick both pets first.")
-	Next
-	Local $iSec = $aSec[0] > $aSec[1] ? $aSec[0] : $aSec[1]
-	_PS2_Add("egg", $sLeft & " egg" & ($aSec[0] = $aSec[1] ? "" : " (up to)"), _TMR_Now() + $iSec, 0)
+	Local $sLeft = StringStripWS(GUICtrlRead($g_aidPTCombo[0]), 3)
+	Local $mL = _GD_Pet($sLeft), $mR = _GD_Pet(StringStripWS(GUICtrlRead($g_aidPTCombo[1]), 3))
+	Local $a = (IsMap($mL) And IsMap($mR)) ? _TMR_EggTime($mL.Hatch, $mR.Hatch) : ""
+	If Not IsArray($a) Then Return _PT_Status("Pick both pets first.")
+	_PS2_Add("egg", $sLeft & " egg", _TMR_Now() + $a[0], $a[1] ? 2 : 0)
 EndFunc
 
 ; ---- "+" and chip menus ----

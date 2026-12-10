@@ -19,10 +19,11 @@ DirCreate($sDir)
 FileCopy($sRoot & "\WizPal.exe", $sDir & "\WizPal.exe")
 _Assert(FileExists($sDir & "\WizPal.exe"), "exe copied")
 ; Pet Dance Pal settings (Games=7, no world picked) must be carried over in preference to the older 1.5 file
-; WizPal.ini is made by migrating this file, so the timers seeded here arrive in WizPal.ini: Tea past due, Wraith egg in 10 min
+; WizPal.ini is made by migrating this file, so the timers seeded here arrive in WizPal.ini: Tea past due, Wraith egg
+; "up to" (flag 2) in 10 min
 Local $iNow = _TMR_Now()
 FileWrite($sDir & "\PetDancePal.ini", "[Settings]" & @CRLF & "Games=7" & @CRLF & "WizardCity=0" & @CRLF & _
-		"[Timers]" & @CRLF & "1=custom|Tea|" & ($iNow - 60) & "|0" & @CRLF & "2=egg|Wraith egg|" & ($iNow + 600) & "|0" & @CRLF)
+		"[Timers]" & @CRLF & "1=custom|Tea|" & ($iNow - 60) & "|0" & @CRLF & "2=egg|Wraith egg|" & ($iNow + 600) & "|2" & @CRLF)
 FileWrite($sDir & "\PetDanceScript.ini", "[Settings]" & @CRLF & "Games=3" & @CRLF) ; older file: PetDancePal.ini wins
 ; pet tools game-data cache: the hand-written fixture. In --demo an existing cache is loaded as-is, never rebuilt.
 DirCopy($sRoot & "\tests\fixtures\gamedata", $sDir & "\WizPal-data", 1)
@@ -38,7 +39,7 @@ _Assert(ControlGetText($h, "", "Edit1") = "7", "migrated Games = 7")
 
 ; timers strip: the seeded timers load; a timer that came due while closed is reported once and drawn marigold
 _Assert(StringInStr(WinGetText($h), "Tea ready"), "strip: Tea ready")
-_Assert(StringInStr(WinGetText($h), "Wraith egg 10 min"), "strip: Wraith egg 10 min")
+_Assert(StringInStr(WinGetText($h), "Wraith egg " & ChrW(0x2264) & "10 min"), "strip: up-to timer reads Wraith egg <=10 min")
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Tea is ready (finished while closed)"), "log: Tea finished while closed")
 Opt("PixelCoordMode", 2)
 WinSetOnTop($h, "", 1)
@@ -177,11 +178,12 @@ While TimerDiff($t) < 3000 And Not StringInStr(ControlGetText($h, "", "Edit4"), 
 	Sleep(100)
 WEnd
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Timer set: Bread"), "Custom: Bread timer set")
-; a chip's menu: Remove takes Tea off and Bread moves up into the three chips
-ControlClick($h, "", "[CLASS:Static; TEXT:Tea ready]")
+; a chip's menu: Remove takes the Rain Gnome egg off and Bread moves up into the three chips (Tea stays, still due)
+ControlClick($h, "", "[CLASS:Static; REGEXPTEXT:^Rain Gnome egg ]")
 _Assert(_MenuKey("r"), "chip opens its menu")
 Sleep(400)
-_Assert(Not StringInStr(WinGetText($h), "Tea ready") And StringInStr(WinGetText($h), "Bread "), "Remove: Tea gone, Bread shown")
+_Assert(Not StringInStr(WinGetText($h), "Rain Gnome egg") And StringInStr(WinGetText($h), "Bread ") And StringInStr(WinGetText($h), "Tea ready"), "Remove: Rain Gnome egg gone, Bread shown, Tea still ready")
+Local $sLog1 = ControlGetText($h, "", "Edit4")
 
 ; close
 WinClose($h)
@@ -189,7 +191,18 @@ _Assert(ProcessWaitClose($iPid, 5) = 1, "exits on close")
 _Assert(Not FileExists(@TempDir & "\WizPal"), "temp art removed")
 _Assert(IniRead($sDir & "\WizPal.ini", "LastRun", "Summary", "") <> "", "last run saved")
 Local $aRows = IniReadSection($sDir & "\WizPal.ini", "Timers")
-_Assert(IsArray($aRows) And $aRows[0][0] = 3, "[Timers] holds 3 rows after close (Wraith egg, Rain Gnome egg, Bread)")
+_Assert(IsArray($aRows) And $aRows[0][0] = 3, "[Timers] holds 3 rows after close (Tea, Wraith egg, Bread)")
+
+; restart: Tea was announced already, so it is not "finished while closed" again, but its chip stays until removed
+$iPid = Run('"' & $sDir & '\WizPal.exe" --demo', $sDir)
+$h = WinWait("Wiz Pal 2.0", "", 10)
+_Assert($h <> 0, "restart: panel opened")
+Sleep(1500)
+StringReplace($sLog1 & @LF & ControlGetText($h, "", "Edit4"), "finished while closed", "")
+_Assert(@extended = 1, "restart: 'finished while closed' logged once across both launches (got " & @extended & ")")
+_Assert(StringInStr(WinGetText($h), "Tea ready"), "restart: Tea chip still ready")
+WinClose($h)
+_Assert(ProcessWaitClose($iPid, 5) = 1, "restart: exits on close")
 DirRemove($sDir, 1)
 _AssertDone()
 

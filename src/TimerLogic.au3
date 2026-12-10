@@ -3,7 +3,7 @@
 ; Timer maths and ini saving. No game or GUI access.
 ; Times are local-clock seconds since 1970/01/01 00:00:00.
 ; ponytail: a timer set across a DST change is off by an hour. Switch to UTC if that matters.
-; Timers array [n][4]: kind (energy|egg|plant|custom), label, due seconds, "about" flag (0/1).
+; Timers array [n][4]: kind (energy|egg|plant|custom), label, due seconds, time flag (0 exact, 1 about, 2 up to).
 
 Func _TMR_FromDate($sDate)
 	Return _DateDiff("s", "1970/01/01 00:00:00", $sDate)
@@ -23,6 +23,28 @@ Func _TMR_ParseDuration($s)
 		If $i < UBound($a) Then $iSec += Int($a[$i]) * $aMul[$i]
 	Next
 	Return $iSec
+EndFunc
+
+; Egg rule: which parent's hatch time applies isn't known. Equal times are certain; otherwise the longer one, "up to".
+; Returns [seconds, bUpTo], or "" when either side is unknown or unparsable.
+Func _TMR_EggTime($sHatchL, $sHatchR)
+	Local $iL = _TMR_ParseDuration($sHatchL), $iR = _TMR_ParseDuration($sHatchR)
+	If $iL < 0 Or $iR < 0 Then Return ""
+	Local $a[2] = [$iL > $iR ? $iL : $iR, $iL <> $iR]
+	Return $a
+EndFunc
+
+; Indexes of the rows that came due after $iLastSeen (when the app last looked; 0 = never) and by $iNow.
+Func _TMR_ToAnnounce($aT, $iLastSeen, $iNow)
+	Local $aOut[UBound($aT)], $n = 0
+	For $i = 0 To UBound($aT) - 1
+		If $aT[$i][2] > $iLastSeen And $aT[$i][2] <= $iNow Then
+			$aOut[$n] = $i
+			$n += 1
+		EndIf
+	Next
+	ReDim $aOut[$n]
+	Return $aOut
 EndFunc
 
 ; When energy reaches max.
@@ -91,7 +113,7 @@ Func _TMR_Load($sIni)
 		Local $p = StringSplit($aSec[$i][1], "|", 2)
 		If UBound($p) <> 4 Then ContinueLoop
 		If Not StringRegExp($p[0], "^(energy|egg|plant|custom)$") Then ContinueLoop
-		If Not StringRegExp($p[2], "^\d+$") Or Not StringRegExp($p[3], "^[01]$") Then ContinueLoop
+		If Not StringRegExp($p[2], "^\d+$") Or Not StringRegExp($p[3], "^[012]$") Then ContinueLoop
 		$aOut[$n][0] = $p[0]
 		$aOut[$n][1] = $p[1]
 		$aOut[$n][2] = Int($p[2])

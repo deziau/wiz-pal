@@ -1,4 +1,5 @@
 #include "Assert.au3"
+#include <Array.au3>
 #include "..\src\TimerLogic.au3"
 
 _Assert(_TMR_ParseDuration("16d0h0m") = 1382400, "16d0h0m")
@@ -51,9 +52,35 @@ _TMR_Save($sIni, $a)
 Local $m = _TMR_Load($sDir & "\missing.ini")
 _Assert(UBound($m) = 0 And UBound($m, 2) = 4, "missing ini gives empty array")
 
+IniWrite($sIni, "Timers", "5", "egg|Up|" & ($iNow + 60) & "|2")
+$r = _TMR_Load($sIni)
+_Assert(UBound($r) = 4 And $r[3][1] = "Up" And $r[3][3] = 2, "flag 2 (up to) loads")
+_TMR_Save($sIni, $a)
+
 IniWrite($sIni, "Timers", "4", "egg|x|abc|0")
 $r = _TMR_Load($sIni)
 _Assert(UBound($r) = 3, "bad row skipped")
 
 DirRemove($sDir, 1)
+
+; what to announce: rows that came due after the last time the app looked, up to now
+Local $aA[4][4] = [["custom", "Old", $iNow - 600, 0], ["custom", "New", $iNow - 60, 0], ["egg", "Now", $iNow, 0], ["egg", "Later", $iNow + 60, 0]]
+Local $x = _TMR_ToAnnounce($aA, $iNow - 300, $iNow)
+_Assert(UBound($x) = 2 And $x[0] = 1 And $x[1] = 2, "announce: Last < due <= now only (got " & _ArrayToString($x, ",") & ")")
+$x = _TMR_ToAnnounce($aA, $iNow - 300, $iNow - 300)
+_Assert(UBound($x) = 0, "announce: due before Last or in the future -> none")
+$x = _TMR_ToAnnounce($aA, 0, $iNow)
+_Assert(UBound($x) = 3 And $x[0] = 0 And $x[2] = 2, "announce: Last missing -> every past-due row")
+$x = _TMR_ToAnnounce($aA, $iNow, $iNow)
+_Assert(UBound($x) = 0, "announce: each row only once (Last moved to now)")
+
+; egg rule: equal parents are certain, different ones give the longer time "up to", unknown gives ""
+Local $e = _TMR_EggTime("5m", "5m")
+_Assert(IsArray($e) And $e[0] = 300 And $e[1] = False, "egg: equal 5m -> 300 s, exact")
+$e = _TMR_EggTime("5m", "1440m")
+_Assert(IsArray($e) And $e[0] = 86400 And $e[1] = True, "egg: 5m vs 1440m -> 86400 s, up to")
+$e = _TMR_EggTime("1440m", "5s")
+_Assert(IsArray($e) And $e[0] = 86400 And $e[1] = True, "egg: longer side on the left")
+_Assert(_TMR_EggTime("", "5m") = "" And _TMR_EggTime("5m", "soon") = "", "egg: unknown or unparsable -> empty")
+
 _AssertDone()
