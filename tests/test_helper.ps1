@@ -90,11 +90,26 @@ try {
     Check (@($pets | Where-Object { $_.exclusive -notin '0', '1' }).Count -eq 0) 'every exclusive is 0/1'
     Check (@($pets.name | Sort-Object -Unique).Count -eq $pets.Count) 'pet names are unique'
     Check (@($pets | Where-Object { $_.name -match ' \(2\)$' }).Count -gt 0) 'a duplicate name became "Name (2)"'
+    $pg2 = $byName['Piggle']
+    Check ($pg2.template -eq 'Piggle' -and $pg2.school -eq 'Myth' -and $pg2.wow -eq '1') "Piggle is the template named Piggle ($($pg2.template), $($pg2.school), $($pg2.wow))"
+    $cols = 'wow', 'exclusive', 'school', 'egg', 'hatch', 'talents', 'derby'
+    $copies = 0
+    foreach ($d in $pets) {
+        if ($d.name -notmatch '^(.*) \(\d+\)$') { continue }
+        $b = $byName[$Matches[1]]
+        if ($b -and -not ($cols | Where-Object { $b.$_ -ne $d.$_ })) { $copies++ }
+    }
+    Check ($copies -eq 0) "no '(n)' row is an exact copy of its base row ($copies)"
     Check (@($pets | Where-Object { $_.hatch -in '', '0s' }).Count -eq 0) 'no pet has an empty or 0s hatch'
 
     $talRows = @(Rows 'talents.tsv')
     $tal = @{}; foreach ($t in $talRows) { $tal[$t.name] = $t }
     Check ($tal.Count -eq $talRows.Count) 'talent names are unique'
+    $talHead = [IO.File]::ReadAllLines((Join-Path $out 'talents.tsv'), [Text.Encoding]::UTF8)[0]
+    Check ($talHead -eq "name`ttemplate`teffect`tstat1`tstat2`tstat3`tmod`tkind`tschool`tperpoint`tunit") 'talents.tsv header'
+    Check ($tal['Pain-Giver'].unit -eq 'pct') 'Pain-Giver unit pct'
+    Check ($tal['Mana Gift'].kind -eq 'mana' -and $tal['Mana Gift'].unit -eq 'flat' -and $tal['Mana Gift'].perpoint -ne '') 'Mana Gift unit flat'
+    Check (@($talRows | Where-Object { ($_.perpoint -eq '') -ne ($_.unit -eq '') }).Count -eq 0) 'unit is empty exactly when perpoint is'
     $pool = @($pets | ForEach-Object { $_.talents -split ','; $_.derby -split ',' } | Where-Object { $_ -and -not $tal.ContainsKey($_) })
     Check ($pool.Count -eq 0) "every pet talent-pool name is in talents.tsv ($($pool.Count) missing)"
     $pg = $tal['Pain-Giver']

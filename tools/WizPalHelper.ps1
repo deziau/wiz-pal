@@ -414,6 +414,32 @@ public static class WizData {
     static string Clean(string s) { return s == null ? "" : s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim(); }
     static string Num(decimal d) { return d.ToString("0.##########", CultureInfo.InvariantCulture); }
     static string Stem(string path) { return Path.GetFileNameWithoutExtension(path); }
+    static string Squash(string s) { return System.Text.RegularExpressions.Regex.Replace(s, "[^A-Za-z0-9]", "").ToLowerInvariant(); }
+
+    // Pets sharing a display name: rows equal in every column but the template merge (first kept); of the rest,
+    // the template whose file name contains the name keeps it (else the first), the others become "Name (2)"... in wad order.
+    static List<string[]> NamePets(List<string[]> rows, TextWriter log) {
+        var groups = new Dictionary<string, List<string[]>>(StringComparer.OrdinalIgnoreCase);
+        var kept = new List<string[]>();
+        int merged = 0;
+        foreach (var r in rows) {
+            List<string[]> g;
+            if (!groups.TryGetValue(r[0], out g)) { g = new List<string[]>(); groups[r[0]] = g; }
+            bool same = false;
+            foreach (var x in g) if (string.Join("\t", x, 2, x.Length - 2) == string.Join("\t", r, 2, r.Length - 2)) same = true;
+            if (same) { merged++; continue; }
+            g.Add(r); kept.Add(r);
+        }
+        var used = new HashSet<string>(groups.Keys, StringComparer.OrdinalIgnoreCase);
+        foreach (var g in groups.Values) {
+            if (g.Count < 2) continue;
+            string[] holder = g[0];
+            foreach (var r in g) if (Squash(r[1]).Contains(Squash(r[0]))) { holder = r; break; }
+            foreach (var r in g) if (r != holder) r[0] = Unique(r[0], used);
+        }
+        log.WriteLine("pets: " + merged + " exact duplicates merged");
+        return kept;
+    }
 
     static void Replace(string tmp, string dest) {
         if (File.Exists(dest)) File.Replace(tmp, dest, null); else File.Move(tmp, dest);
@@ -478,7 +504,7 @@ public static class WizData {
                 string name = Clean(dn).Replace(",", ""); // pets.tsv joins talent names with commas
                 talName[tn] = name;
                 string eff = Str(Find(o, H_EFFECTNAME)) ?? "";
-                string s1 = "", s2 = "", s3 = "", mod = "", kind = "", school = "", per = "";
+                string s1 = "", s2 = "", s3 = "", mod = "", kind = "", school = "", per = "", unit = "";
                 Dictionary<uint, object> ef;
                 if (effects.TryGetValue(eff, out ef) && !string.IsNullOrEmpty(Str(Find(ef, H_PRIMARY1)))) {
                     s1 = Str(Find(ef, H_PRIMARY1)); s2 = Str(Find(ef, H_PRIMARY2)) ?? ""; s3 = Str(Find(ef, H_SECONDARY)) ?? "";
@@ -493,25 +519,25 @@ public static class WizData {
                         hits++; kind = (string)bf[1];
                         int scale = (int)bf[2];
                         per = scale == 0 ? "" : Num((decimal)v.Value * scale); // (decimal)float keeps 7 significant digits
+                        unit = scale == 0 ? "" : scale == 100 ? "pct" : "flat";
                     }
-                    if (hits != 1 || mod == "") { kind = "other"; per = ""; } // none or several bonuses: don't guess
+                    if (hits != 1 || mod == "") { kind = "other"; per = ""; unit = ""; } // none or several bonuses: don't guess
                 } else {
                     kind = (tn.IndexOf("MayCast", StringComparison.OrdinalIgnoreCase) >= 0 || eff == "ProvideCombatTrigger") ? "maycast" : "other";
                 }
-                var row = new[] { name, tn, eff, s1, s2, s3, mod, kind, school, per };
+                var row = new[] { name, tn, eff, s1, s2, s3, mod, kind, school, per, unit };
                 int at;
                 if (!talAt.TryGetValue(name, out at)) { talAt[name] = talRows.Count; talRows.Add(row); continue; }
                 var old = talRows[at];
-                if ((old[9] != "" || per != "") && string.Join("|", old, 3, 7) != string.Join("|", row, 3, 7)) {
+                if ((old[9] != "" || per != "") && string.Join("|", old, 3, 8) != string.Join("|", row, 3, 8)) {
                     log.WriteLine("talent '" + name + "': " + old[1] + " and " + tn + " have different formulas; no formula written");
-                    for (int i = 3; i < 10; i++) old[i] = "";
+                    for (int i = 3; i < 11; i++) old[i] = "";
                     old[7] = "other";
                 }
             }
 
             // Pets
             var petRows = new List<string[]>();
-            var usedPet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var levelTables = new Dictionary<string, int>(); // "125,250,...": how many pets use it
             int noPet = 0, badWow = 0, noHatch = 0, noName = 0, lostTalents = 0;
             foreach (var e in entries) {
@@ -537,9 +563,10 @@ public static class WizData {
                 var xp = new string[7];
                 foreach (var l in lv) { long? i = Int(Find(l, H_LEVEL)), x = Int(l[H_REQUIREDXP]); if (i >= 1 && i <= 7 && x.HasValue) xp[i.Value - 1] = x.Value.ToString(); }
                 if (Array.IndexOf(xp, null) < 0) { string k = string.Join(",", xp); int c; levelTables.TryGetValue(k, out c); levelTables[k] = c + 1; }
-                petRows.Add(new[] { Unique(Clean(dn), usedPet), Stem(e.Name), wow.Value.ToString(), excl.Value != 0 ? "1" : "0",
+                petRows.Add(new[] { Clean(dn), Stem(e.Name), wow.Value.ToString(), excl.Value != 0 ? "1" : "0",
                     Str(Find(o, H_SCHOOL)) ?? "", L.Get(Str(Find(o, H_EGGNAME))) ?? "", hatch, shown[0], shown[1] });
             }
+            petRows = NamePets(petRows, log);
             log.WriteLine("pets skipped: " + noPet + " not a pet, " + badWow + " bad Wow Factor, " + noHatch + " no hatch time, " + noName + " no name; " + lostTalents + " talent names not found");
 
             // Plants: follow each *_Seed template's next-stage chain.
@@ -585,7 +612,7 @@ public static class WizData {
                 throw new BuildError("Couldn't read the pet data from the game files; the format may have changed.");
             if (bad > 0) log.WriteLine(bad + " data files couldn't be decoded and were skipped");
             log.WriteLine("pets.tsv: " + WriteTsv(outDir, "pets.tsv", "name,template,wow,exclusive,school,egg,hatch,talents,derby", petRows) + " rows");
-            log.WriteLine("talents.tsv: " + WriteTsv(outDir, "talents.tsv", "name,template,effect,stat1,stat2,stat3,mod,kind,school,perpoint", talRows) + " rows");
+            log.WriteLine("talents.tsv: " + WriteTsv(outDir, "talents.tsv", "name,template,effect,stat1,stat2,stat3,mod,kind,school,perpoint,unit", talRows) + " rows");
             log.WriteLine("plants.tsv: " + WriteTsv(outDir, "plants.tsv", "plant,stage,seconds", plantRows) + " rows");
             log.WriteLine("levels.tsv: " + WriteTsv(outDir, "levels.tsv", "index,name,xp", levelRows) + " rows");
         }
