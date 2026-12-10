@@ -1,10 +1,15 @@
 # Wiz Pal helper. Reads the player's own Wizard101 install (read-only) and writes a cache for Wiz Pal.
 #   WizPalHelper.ps1 build -Game <install root> -Out <cache dir> [-Lang en-US]
-#   WizPalHelper.ps1 ocr -Png <file> -Regions "name:x,y,w,h;..." -Out <file>
+#   WizPalHelper.ps1 ocr -Png <file> -Regions "name:x,y,w,h[:mode];..." -Out <file> [-Icons <cache icons dir>]
 #     Windows OCR of each region at 2x, 3x and 4x zoom; writes one "name<TAB>scale<TAB>text" line per region per scale.
+#     mode dark: dark pixels (luminance < 90) black, the rest white, before the OCR.
+#     mode ink: no OCR; one "name<TAB>ink<TAB>width count width count" line: columns spanned and pixel count of the
+#       dark pixels, then of the yellow ones (red > 150, green > 130, blue < 110).
+#     mode badge: no OCR; one "name<TAB>badge<TAB>n best second" line: the Wow badge icon n (1-10) closest to the
+#       region (mean colour difference, lower is closer), its score and the runner-up's. Empty without the icons.
 # Exit 0 = success; 1 = failed (build: Out\error.txt says why; ocr: stderr); 2 = unknown command.
 # Dot-source it (". WizPalHelper.ps1") to load the [WizData] class without running anything.
-param([Parameter(Position=0)][string]$Command, [string]$Game, [string]$Out, [string]$Lang = 'en-US', [string]$Png, [string]$Regions)
+param([Parameter(Position=0)][string]$Command, [string]$Game, [string]$Out, [string]$Lang = 'en-US', [string]$Png, [string]$Regions, [string]$Icons)
 
 $src = @'
 using System;
@@ -657,14 +662,47 @@ public static class WizData {
 # Each region is cropped, scaled (HighQualityBicubic), padded on a white canvas three times its size and read by
 # Windows.Media.Ocr; all regions and scales in this one process.
 if ($Command -eq 'ocr') {
-    $img = $null
+    $img = $null; $full = $null
     $tmp = Join-Path ([IO.Path]::GetTempPath()) "wizpal_ocr_$PID.png"
     try {
         if (-not $Png -or -not $Regions -or -not $Out) { throw 'ocr needs -Png, -Regions and -Out.' }
         $list = @(foreach ($r in $Regions -split ';') {
-            if ($r -notmatch '^\s*([^:\t]+):(\d+),(\d+),(\d+),(\d+)\s*$') { throw "Bad region '$r'." }
-            , @($Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5])
+            if ($r -notmatch '^\s*([^:\t]+):(\d+),(\d+),(\d+),(\d+)(?::(dark|ink|badge))?\s*$') { throw "Bad region '$r'." }
+            , @($Matches[1], [int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5], "$($Matches[6])")
         })
+        # BGRA bytes and row stride of a bitmap
+        function Bytes($b) {
+            $d = $b.LockBits((New-Object Drawing.Rectangle 0, 0, $b.Width, $b.Height), 'ReadOnly', 'Format32bppArgb')
+            $a = New-Object byte[] ($d.Stride * $b.Height)
+            [Runtime.InteropServices.Marshal]::Copy($d.Scan0, $a, 0, $a.Length); $b.UnlockBits($d)
+            @{ B = $a; S = $d.Stride }
+        }
+        # The star of Wow badge icon $file (columns 21-43: the part drawn on the pet portrait) shrunk to w x h by
+        # area averaging with alpha-weighted colour: [r, g, b, alpha] per pixel, row by row.
+        function Star($file, $w, $h) {
+            $b = New-Object Drawing.Bitmap $file; $p = Bytes $b; $b.Dispose()
+            $sw = 23; $sh = 32; $fx = $sw / $w; $fy = $sh / $h
+            $o = New-Object double[] ($w * $h * 4)
+            for ($dy = 0; $dy -lt $h; $dy++) {
+                $ya = $dy * $fy; $yb = [Math]::Min($sh, ($dy + 1) * $fy)
+                for ($dx = 0; $dx -lt $w; $dx++) {
+                    $xa = $dx * $fx; $xb = [Math]::Min($sw, ($dx + 1) * $fx); $cr = 0; $cg = 0; $cb = 0; $ca = 0
+                    for ($sy = [Math]::Floor($ya); $sy -lt $yb; $sy++) {
+                        $wy = [Math]::Min($yb, $sy + 1) - [Math]::Max($ya, $sy)
+                        for ($sx = [Math]::Floor($xa); $sx -lt $xb; $sx++) {
+                            $i = $sy * $p.S + (21 + $sx) * 4
+                            $al = $p.B[$i + 3] * $wy * ([Math]::Min($xb, $sx + 1) - [Math]::Max($xa, $sx))
+                            $cr += $p.B[$i + 2] * $al; $cg += $p.B[$i + 1] * $al; $cb += $p.B[$i] * $al; $ca += $al
+                        }
+                    }
+                    $j = ($dy * $w + $dx) * 4
+                    if ($ca -gt 0) { $o[$j] = $cr / $ca; $o[$j + 1] = $cg / $ca; $o[$j + 2] = $cb / $ca }
+                    $o[$j + 3] = $ca / ($fx * $fy)
+                }
+            }
+            , $o
+        }
+        $inv = [Globalization.CultureInfo]::InvariantCulture
         Add-Type -AssemblyName System.Drawing, System.Runtime.WindowsRuntime
         $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
         $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType = WindowsRuntime]
@@ -674,13 +712,64 @@ if ($Command -eq 'ocr') {
         $eng = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
         if (-not $eng) { throw 'Windows OCR is not available for your language.' }
         $img = [Drawing.Image]::FromFile([IO.Path]::GetFullPath($Png))
+        $full = New-Object Drawing.Bitmap $img
+        $px = Bytes $full
         $lines = New-Object Collections.Generic.List[string]
         foreach ($r in $list) {
+            if ($r[1] + $r[3] -gt $full.Width -or $r[2] + $r[4] -gt $full.Height) { throw "Region '$($r[0])' is outside the picture." }
+            if ($r[5] -eq 'ink') { # [dark, yellow]: pixel count, first and last column
+                $n = @(0, 0); $x0 = @(-1, -1); $x1 = @(-1, -1)
+                for ($x = 0; $x -lt $r[3]; $x++) {
+                    for ($y = 0; $y -lt $r[4]; $y++) {
+                        $i = ($r[2] + $y) * $px.S + ($r[1] + $x) * 4
+                        $k = if (299 * $px.B[$i + 2] + 587 * $px.B[$i + 1] + 114 * $px.B[$i] -lt 90000) { 0 } elseif ($px.B[$i + 2] -gt 150 -and $px.B[$i + 1] -gt 130 -and $px.B[$i] -lt 110) { 1 } else { continue }
+                        $n[$k]++; if ($x0[$k] -lt 0) { $x0[$k] = $x }; $x1[$k] = $x
+                    }
+                }
+                $lines.Add($r[0] + "`tink`t" + (@(0, 1 | ForEach-Object { "$(if ($n[$_]) { $x1[$_] - $x0[$_] + 1 } else { 0 }) $($n[$_])" }) -join ' '))
+                continue
+            }
+            if ($r[5] -eq 'badge') {
+                $files = @(1..10 | ForEach-Object { if ($Icons) { Join-Path $Icons ('Button_Pet_WOW_Frame_{0:D2}.png' -f $_) } })
+                if ($files.Count -lt 10 -or @($files | Where-Object { -not (Test-Path -LiteralPath $_) }).Count) { $lines.Add($r[0] + "`tbadge`t"); continue }
+                $sc = foreach ($k in 0..9) {
+                    $t = Star $files[$k] $r[3] $r[4]; $sum = 0; $cnt = 0
+                    for ($y = 0; $y -lt $r[4]; $y++) {
+                        for ($x = 0; $x -lt $r[3]; $x++) {
+                            $j = ($y * $r[3] + $x) * 4
+                            if ($t[$j + 3] -le 220) { continue }
+                            $i = ($r[2] + $y) * $px.S + ($r[1] + $x) * 4
+                            $sum += ([Math]::Abs($px.B[$i + 2] - $t[$j]) + [Math]::Abs($px.B[$i + 1] - $t[$j + 1]) + [Math]::Abs($px.B[$i] - $t[$j + 2])) / 3; $cnt++
+                        }
+                    }
+                    [pscustomobject]@{ N = $k + 1; S = $(if ($cnt) { $sum / $cnt } else { 999 }) }
+                }
+                $sc = @($sc | Sort-Object S)
+                $lines.Add($r[0] + "`tbadge`t" + $sc[0].N + ' ' + $sc[0].S.ToString('F1', $inv) + ' ' + $sc[1].S.ToString('F1', $inv))
+                continue
+            }
+            $from = $img; $at = New-Object Drawing.Rectangle $r[1], $r[2], $r[3], $r[4]
+            if ($r[5] -eq 'dark') { # thresholded copy with a 2-pixel margin, so scaling still sees the neighbours
+                $mx = [Math]::Max(0, $r[1] - 2); $my = [Math]::Max(0, $r[2] - 2)
+                $mw = [Math]::Min($full.Width, $r[1] + $r[3] + 2) - $mx; $mh = [Math]::Min($full.Height, $r[2] + $r[4] + 2) - $my
+                $from = New-Object Drawing.Bitmap $mw, $mh, ([Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                $d = $from.LockBits((New-Object Drawing.Rectangle 0, 0, $mw, $mh), 'WriteOnly', 'Format32bppArgb')
+                $a = New-Object byte[] ($d.Stride * $mh)
+                for ($y = 0; $y -lt $mh; $y++) {
+                    for ($x = 0; $x -lt $mw; $x++) {
+                        $i = ($my + $y) * $px.S + ($mx + $x) * 4; $j = $y * $d.Stride + $x * 4
+                        $v = if (299 * $px.B[$i + 2] + 587 * $px.B[$i + 1] + 114 * $px.B[$i] -lt 90000) { 0 } else { 255 }
+                        $a[$j] = $v; $a[$j + 1] = $v; $a[$j + 2] = $v; $a[$j + 3] = 255
+                    }
+                }
+                [Runtime.InteropServices.Marshal]::Copy($a, 0, $d.Scan0, $a.Length); $from.UnlockBits($d)
+                $at = New-Object Drawing.Rectangle ($r[1] - $mx), ($r[2] - $my), $r[3], $r[4]
+            }
             foreach ($s in 2, 3, 4) {
                 $w = $r[3] * $s; $h = $r[4] * $s
                 $crop = New-Object Drawing.Bitmap $w, $h
                 $g = [Drawing.Graphics]::FromImage($crop); $g.InterpolationMode = 'HighQualityBicubic'
-                $g.DrawImage($img, (New-Object Drawing.Rectangle 0, 0, $w, $h), (New-Object Drawing.Rectangle $r[1], $r[2], $r[3], $r[4]), 'Pixel'); $g.Dispose()
+                $g.DrawImage($from, (New-Object Drawing.Rectangle 0, 0, $w, $h), $at, 'Pixel'); $g.Dispose()
                 $pad = New-Object Drawing.Bitmap ($w * 3), ($h * 3)
                 $g = [Drawing.Graphics]::FromImage($pad); $g.Clear([Drawing.Color]::White); $g.DrawImage($crop, $w, $h); $g.Dispose()
                 $pad.Save($tmp, [Drawing.Imaging.ImageFormat]::Png); $pad.Dispose(); $crop.Dispose()
@@ -693,6 +782,7 @@ if ($Command -eq 'ocr') {
                 } finally { $stream.Dispose() }
                 $lines.Add($r[0] + "`t" + $s + "`t" + ($res.Text -replace '[\t\r\n]', ' '))
             }
+            if ($from -ne $img) { $from.Dispose() }
         }
         [IO.File]::WriteAllLines($Out, $lines, (New-Object Text.UTF8Encoding $true))
         exit 0
@@ -702,6 +792,7 @@ if ($Command -eq 'ocr') {
         [Console]::Error.WriteLine("ocr failed: " + $e.Message)
         exit 1
     } finally {
+        if ($full) { $full.Dispose() }
         if ($img) { $img.Dispose() }
         Remove-Item $tmp -ErrorAction SilentlyContinue
     }

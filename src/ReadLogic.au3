@@ -306,6 +306,138 @@ Func _RL_ReadPet($sFile, $aSpecies, $aTalents, $aLevels, $sRows = "")
 	Return $m
 EndFunc
 
+; ---- hatch window and Hatch Kiosk ----
+
+Global Const $RL_RARITY[5] = ["Common", "Uncommon", "Rare", "Ultra-Rare", "Epic"]
+; Each rarity word's dark text in a slot row: columns spanned and pixel count (800x600; kiosk.png and hatch_own.png).
+Global Const $RL_RARITY_INK[5][2] = [[54, 417], [72, 551], [34, 268], [86, 593], [29, 223]]
+
+; The rarity word a slot row's ink ("dark width, dark count, yellow width, yellow count") shows, else "".
+; Width within 2 pixels and count within 5% of the word's, and no yellow text.
+Func _RL_InkWord($sInk)
+	Local $a = StringSplit($sInk, " ", 2)
+	If UBound($a) <> 4 Or Number($a[3]) <> 0 Then Return ""
+	For $i = 0 To 4
+		If Abs($a[0] - $RL_RARITY_INK[$i][0]) <= 2 And Abs($a[1] - $RL_RARITY_INK[$i][1]) <= $RL_RARITY_INK[$i][1] * 0.05 Then Return $RL_RARITY[$i]
+	Next
+	Return ""
+EndFunc
+
+; The Wow badge from the helper's "n best second" (mean colour differences to the icons): n when the best fits well
+; (30 or less) and the runner-up is at least 1.25 times as far, else -1. On the captures: best 10-15, runner-up 1.45x+.
+Func _RL_BadgeWow($s)
+	Local $a = StringSplit($s, " ", 2)
+	If UBound($a) <> 3 Or Not StringIsInt($a[0]) Then Return -1
+	Local $n = Number($a[0]), $f = Number($a[1])
+	If $n < 1 Or $n > 10 Or $f > 30 Or Number($a[2]) < 1.25 * $f Then Return -1
+	Return $n
+EndFunc
+
+; The first or last whole-word number of $s (OCR's O, l, I, S read as 0, 1, 1, 5) when it is 1..$iMax, else "".
+Func _RL_WordNum($s, $bFirst, $iMax)
+	Local $a = StringRegExp($s, "(?<!\S)[0-9OlIS]*[0-9][0-9OlIS]*(?!\S)", 3)
+	If @error Then Return ""
+	Local $i = $bFirst ? 0 : UBound($a) - 1
+	Local $v = _RL_FixNum(StringReplace($a[$i], "S", "5", 0, 1))
+	Return ($v >= 1 And $v <= $iMax) ? String($v) : ""
+EndFunc
+
+; A learned name is drawn about 7-8.4 pixels per character: a match whose yellow text is far wider or narrower (a word
+; OCR dropped, e.g. "DEFENDER'S" for Defender's Rampart) doesn't count.
+Func _RL_FitsWidth($sName, $iWidth)
+	Local $f = $iWidth / StringLen($sName)
+	Return $f >= 5.5 And $f <= 10
+EndFunc
+
+; The hatch window or Hatch Kiosk from the helper's ocr output (regions from _PS_Regions("hatch")). Returns
+; {Kiosk, Cost, Left, Right} or "" when the file can't be read. Cost: a number, or "" unread. Each side:
+; {Name, Species, Wow, Stats, Talents, Derby, Slots, Bad}. Wow: the on-screen badge, -1 when not clear. Stats: map of
+; the read stats. Talents, Derby: [x, y] or "". Slots: ten talent names or rarity words, "" unread. Bad: what wasn't
+; read ("Name", "Species", a stat, "Talents", "Derby", "Slot 3").
+Func _RL_ReadHatch($sFile, $aSpecies, $aTalents)
+	Local $mR = _RL_OcrFile($sFile)
+	If Not IsMap($mR) Then Return ""
+	Local $aNames = $aTalents, $aNone[0], $m[]
+	_ArrayAdd($aNames, $RL_RARITY)
+	Local $iKiosk = 0, $aCost = MapExists($mR, "cost") ? $mR.cost : $aNone
+	For $i = 0 To UBound($aCost) - 1
+		If StringInStr(_RL_Normalise($aCost[$i]), "KIOSK") Then $iKiosk += 1
+		$aCost[$i] = _RL_WordNum($aCost[$i], False, 99999999)
+	Next
+	$m.Kiosk = $iKiosk >= 2
+	Local $sCost = _RL_Vote($aCost)
+	$m.Cost = ($sCost = "") ? "" : Number($sCost)
+	$m.Left = _RL_HatchSide($mR, "L", $aSpecies, $aNames)
+	$m.Right = _RL_HatchSide($mR, "R", $aSpecies, $aNames)
+	Return $m
+EndFunc
+
+; One side ("L" or "R") of _RL_ReadHatch.
+Func _RL_HatchSide($mR, $c, $aSpecies, $aNames)
+	Local $aNone[0], $aBad[0], $aSlots[10], $mSt[], $m[]
+	For $k In StringSplit("name,species,talents,derby,wow,Strength,Intellect,Agility,Will,Power", ",", 2)
+		If Not MapExists($mR, $k & $c) Then $mR[$k & $c] = $aNone
+	Next
+	$m.Name = _RL_TitleCase(_RL_VoteAll($mR["name" & $c]))
+	$m.Species = _RL_VoteName($mR["species" & $c], $aSpecies)
+	Local $aWow = $mR["wow" & $c]
+	$m.Wow = UBound($aWow) ? _RL_BadgeWow($aWow[0]) : -1
+	$m.Talents = _RL_VoteNumbers($mR["talents" & $c], "_RL_ParseFraction")
+	$m.Derby = _RL_VoteNumbers($mR["derby" & $c], "_RL_ParseFraction")
+	If $m.Name = "" Then _RL_Push($aBad, "Name")
+	If $m.Species = "" Then _RL_Push($aBad, "Species")
+	For $s In $RL_STATS
+		Local $a = $mR[$s & $c]
+		For $i = 0 To UBound($a) - 1
+			$a[$i] = _RL_WordNum($a[$i], $c = "R", 999) ; right page: "248 STRENGTH", left: "STRENGTH 239"
+		Next
+		Local $v = _RL_Vote($a)
+		If $v = "" Then
+			_RL_Push($aBad, $s)
+		Else
+			$mSt[$s] = Number($v)
+		EndIf
+	Next
+	If Not IsArray($m.Talents) Then _RL_Push($aBad, "Talents")
+	If Not IsArray($m.Derby) Then _RL_Push($aBad, "Derby")
+	For $i = 0 To 9
+		Local $aRead = MapExists($mR, "slot" & $c & ($i + 1)) ? $mR["slot" & $c & ($i + 1)] : $aNone
+		Local $aInk = MapExists($mR, "ink" & $c & ($i + 1)) ? $mR["ink" & $c & ($i + 1)] : $aNone
+		Local $sInk = UBound($aInk) ? $aInk[0] : "", $aW = StringSplit($sInk, " ", 2)
+		Local $iYellow = UBound($aW) = 4 ? Number($aW[2]) : 0
+		For $j = 0 To UBound($aRead) - 1
+			Local $sName = _RL_Match($aRead[$j], $aNames)
+			If $sName <> "" And _ArraySearch($RL_RARITY, $sName) < 0 And Not _RL_FitsWidth($sName, $iYellow) Then $sName = ""
+			$aRead[$j] = $sName
+		Next
+		Local $sVote = _RL_VoteText($aRead), $sWord = _RL_InkWord($sInk)
+		; the ink settles rarity words OCR can't read; OCR agreeing on anything else makes the row unread
+		$aSlots[$i] = ($sWord = "") ? $sVote : (($sVote = "" Or $sVote = $sWord) ? $sWord : "")
+		If $aSlots[$i] = "" Then _RL_Push($aBad, "Slot " & ($i + 1))
+	Next
+	$m.Stats = $mSt
+	$m.Slots = $aSlots
+	$m.Bad = $aBad
+	Return $m
+EndFunc
+
+; "2 Epic, 3 Ultra-Rare, 1 Uncommon": the rarity words among a hatch side's slots, rarest first. "" when a slot is
+; unread (the counts could be wrong) or every slot is learned.
+Func _RL_StillToLearn($mSide)
+	Local $aSlots = $mSide.Slots, $s = ""
+	For $x In $aSlots
+		If $x = "" Then Return ""
+	Next
+	For $i = 4 To 0 Step -1
+		Local $n = 0
+		For $x In $aSlots
+			If $x = $RL_RARITY[$i] Then $n += 1
+		Next
+		If $n Then $s &= ($s = "" ? "" : ", ") & $n & " " & $RL_RARITY[$i]
+	Next
+	Return $s
+EndFunc
+
 ; ---- remembered reads: one ini value per pet ----
 
 ; The [Pets] key: the pet name, or one fixed key (not a possible pet name) for every read whose name wasn't read.

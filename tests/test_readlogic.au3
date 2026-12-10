@@ -138,4 +138,84 @@ $mP.Name = ""
 _Assert(_RL_PetKey($mP) = "(name unread)", "PetKey: one fixed key for unnamed reads")
 FileDelete($sBad)
 _Assert(_RL_ReadPet(@ScriptDir & "\nope.txt", $aSp, $aTal, $aLv, "") = "", "ReadPet: missing file -> empty string")
+
+; ---- hatch window and Hatch Kiosk ----
+_Assert(_RL_BadgeWow("8 15.0 21.7") = 8 And _RL_BadgeWow("10 11.8 30.4") = 10, "badge: clear best -> its Wow")
+_Assert(_RL_BadgeWow("10 64.3 67.8") = -1 And _RL_BadgeWow("8 15.0 17.0") = -1 And _RL_BadgeWow("") = -1 And _RL_BadgeWow("x") = -1, "badge: poor fit, close runner-up or nothing -> -1")
+_Assert(_RL_InkWord("29 223 0 0") = "Epic" And _RL_InkWord("34 268 0 0") = "Rare" And _RL_InkWord("54 417 0 0") = "Common", "ink: Epic, Rare, Common")
+_Assert(_RL_InkWord("72 552 0 0") = "Uncommon" And _RL_InkWord("86 596 0 0") = "Ultra-Rare" And _RL_InkWord("87 591 0 0") = "Ultra-Rare", "ink: Uncommon, Ultra-Rare")
+_Assert(_RL_InkWord("235 4226 60 454") = "" And _RL_InkWord("29 300 0 0") = "" And _RL_InkWord("") = "", "ink: learned row, wrong count, nothing -> no rarity")
+
+; ReadHatch: real ocr runs on .superpowers\captures\kiosk.png and hatch_own.png (pet names replaced by Test Pet / Partner Pet)
+Local $aHSp[9] = ["Tanuki", "Frontier Dragon", "Trojan Horse", "Scaly Frillasaur", "Scaly Dragon", "Rain Gnome", "Frontier Drake", "Trojan Pony", "Tanuki Spirit"]
+Local $aHTal[15] = ["Pain-Bringer", "Pain-Giver", "Defender", "Defender's Rampart", "Pierce Train", "Guardian Wall", "Spell-Proof", "Unicorn", _
+		"Life Striker", "Entangle", "Life-Bringer", "Life-Giver", "Fairy Friend", "Storm-Giver", "Spell-Defying"]
+Local $mH = _RL_ReadHatch(@ScriptDir & "\fixtures\ocr_kiosk.txt", $aHSp, $aHTal)
+_Assert(IsMap($mH), "ReadHatch gives a map")
+If Not IsMap($mH) Then _AssertDone()
+_Assert(IsMap($mH.Left) And IsMap($mH.Right), "ReadHatch: Left and Right")
+_Assert($mH.Kiosk = True And $mH.Cost = 104997, "kiosk: Kiosk flag and cost 104997 (" & $mH.Kiosk & ", " & $mH.Cost & ")")
+Local $mL = $mH.Left, $mR = $mH.Right
+_Assert($mL.Species = "Tanuki" And $mR.Species = "Frontier Dragon", "kiosk species: " & $mL.Species & " x " & $mR.Species)
+_Assert($mL.Name == "Test Pet" And $mR.Name = "", "kiosk names: 3 of 3 read, 2 of 3 not (" & $mL.Name & "|" & $mR.Name & ")")
+_Assert($mL.Wow = 8 And $mR.Wow = 10, "kiosk Wow badges 8 and 10 (" & $mL.Wow & ", " & $mR.Wow & ")")
+_Assert(_T_HatchStats($mL) = "239 205 245 242 209" And _T_HatchStats($mR) = "248 248 260 260 244", "kiosk stats, number last (left) and first (right): " & _T_HatchStats($mL) & " / " & _T_HatchStats($mR))
+_Assert(_ArrayToString($mL.Talents, "/") = "2/5" And _ArrayToString($mL.Derby, "/") = "2/5" And _ArrayToString($mR.Talents, "/") = "5/5" And _ArrayToString($mR.Derby, "/") = "5/5", "kiosk Talents and Derby x/5")
+_Assert(_ArrayToString($mL.Slots, ",") = "Epic,Defender,Pain-Bringer,Epic,Rare,Uncommon,Epic,Common,Ultra-Rare,Uncommon", "kiosk left slots: " & _ArrayToString($mL.Slots, ","))
+; right slot 10 reads DEFENDER'S twice (-> Defender) and DEFENDER'S RANDART once: its yellow text is far too wide for "Defender"
+_Assert(_ArrayToString($mR.Slots, ",") = "Pierce Train,Guardian Wall,Epic,Spell-Proof,Epic,Epic,Epic,Unicorn,Epic,", "kiosk right slots: " & _ArrayToString($mR.Slots, ","))
+_Assert(UBound($mL.Slots) = 10 And UBound($mR.Slots) = 10, "ten slots per side")
+_Assert(_ArrayToString($mL.Bad, ",") = "" And _ArrayToString($mR.Bad, ",") = "Name,Slot 10", "kiosk Bad: " & _ArrayToString($mL.Bad, ",") & " / " & _ArrayToString($mR.Bad, ","))
+
+$mH = _RL_ReadHatch(@ScriptDir & "\fixtures\ocr_hatch.txt", $aHSp, $aHTal)
+$mL = $mH.Left
+$mR = $mH.Right
+_Assert($mH.Kiosk = False And $mH.Cost = 31875, "own hatch: no Kiosk, cost 31875 (" & $mH.Kiosk & ", " & $mH.Cost & ")")
+_Assert($mL.Species = "Trojan Horse" And $mR.Species = "Scaly Frillasaur" And $mL.Name == "Partner Pet" And $mR.Name == "Test Pet", "own hatch species and names")
+_Assert($mL.Wow = 9 And $mR.Wow = 8, "own hatch Wow badges 9 and 8 (" & $mL.Wow & ", " & $mR.Wow & ")")
+_Assert(_T_HatchStats($mL) = "180 205 180 200 200" And _T_HatchStats($mR) = "231 205 231 237 224", "own hatch stats: " & _T_HatchStats($mL) & " / " & _T_HatchStats($mR))
+_Assert(_ArrayToString($mL.Talents, "/") = "3/5" And _ArrayToString($mR.Talents, "/") = "4/5" And _ArrayToString($mR.Derby, "/") = "4/5", "own hatch Talents and Derby")
+; left slot 7 is Life-Bringer, read LIFE-QINGER: 2 from Life-Bringer but only 3 from Life-Giver, so it stays unread
+_Assert(_ArrayToString($mL.Slots, ",") = "Life Striker,Entangle,Rare,Uncommon,Uncommon,Uncommon,,Epic,Ultra-Rare,Ultra-Rare", "own hatch left slots: " & _ArrayToString($mL.Slots, ","))
+_Assert(_ArrayToString($mL.Bad, ",") = "Slot 7" And _ArrayToString($mR.Bad, ",") = "", "own hatch Bad: " & _ArrayToString($mL.Bad, ",") & " / " & _ArrayToString($mR.Bad, ","))
+_Assert(_ArrayToString($mR.Slots, ",") = "Pain-Bringer,Ultra-Rare,Spell-Proof,Rare,Fairy Friend,Epic,Ultra-Rare,Unicorn,Ultra-Rare,Uncommon", "own hatch right slots: " & _ArrayToString($mR.Slots, ","))
+_Assert(_RL_StillToLearn($mR) = "1 Epic, 3 Ultra-Rare, 1 Rare, 1 Uncommon", "still to learn, rarest first: " & _RL_StillToLearn($mR))
+Local $aSl = $mR.Slots
+$aSl[9] = ""
+$mR.Slots = $aSl
+_Assert(_RL_StillToLearn($mR) = "", "still to learn: nothing when a slot is unread")
+
+; the three zoom levels disagree on the left Strength: it goes into Bad and is left out
+$sTxt = FileRead(@ScriptDir & "\fixtures\ocr_kiosk.txt")
+Local $aBadStr[3] = ["239", "STRENGTH 250", "209"]
+For $i = 0 To 2
+	$sTxt = StringRegExpReplace($sTxt, "(?m)^StrengthL\t" & ($i + 2) & "\t.*$", "StrengthL" & @TAB & ($i + 2) & @TAB & $aBadStr[$i])
+Next
+FileDelete($sBad)
+FileWrite($sBad, $sTxt)
+$mH = _RL_ReadHatch($sBad, $aHSp, $aHTal)
+$mL = $mH.Left
+_Assert(_ArrayToString($mL.Bad, ",") = "Strength" And Not MapExists($mL.Stats, "Strength") And ($mL.Stats).Intellect = 205, "left Strength 239/250/209 -> Bad, others kept: " & _ArrayToString($mL.Bad, ","))
+; slot 1 is an Epic row: OCR agreeing on a talent there is dropped (no yellow text), on another rarity word it makes
+; the slot unread
+Local $aSay[2][2] = [["DEFENDER", "Epic"], ["RARE", ""]]
+For $i = 0 To 1
+	$sTxt = StringRegExpReplace(FileRead(@ScriptDir & "\fixtures\ocr_kiosk.txt"), "(?m)^(slotL1\t\d\t).*$", "${1}" & $aSay[$i][0])
+	FileDelete($sBad)
+	FileWrite($sBad, $sTxt)
+	$mH = _RL_ReadHatch($sBad, $aHSp, $aHTal)
+	$mL = $mH.Left
+	_Assert(($mL.Slots)[0] = $aSay[$i][1] And _ArrayToString($mL.Bad, ",") = ($aSay[$i][1] = "" ? "Slot 1" : ""), "OCR says " & $aSay[$i][0] & ", ink says Epic -> slot 1 '" & ($mL.Slots)[0] & "'")
+Next
+FileDelete($sBad)
+_Assert(_RL_ReadHatch(@ScriptDir & "\nope.txt", $aHSp, $aHTal) = "", "ReadHatch: missing file -> empty string")
 _AssertDone()
+
+; "239 205 245 242 209": a hatch side's stats, "-" for one not read.
+Func _T_HatchStats($m)
+	Local $s = "", $mS = $m.Stats
+	For $k In $RL_STATS
+		$s &= ($s = "" ? "" : " ") & (MapExists($mS, $k) ? $mS[$k] : "-")
+	Next
+	Return $s
+EndFunc

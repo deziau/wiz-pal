@@ -12,7 +12,7 @@ Global $g_iPPDataN = 0
 Global $g_idPPName, $g_idPPSub, $g_idPPPortrait, $g_idPPSchool, $g_idPPWow, $g_idPPXPFill, $g_idPPXPRest, $g_idPPXPText
 Global $g_aidPPTile[5][5] ; icon, value, name, box, edge
 Global $g_aidPPRow[6][7] ; icon, name, kind, big, small, box, edge
-Global $g_idPPHintBar, $g_idPPHint, $g_idPPSpecies, $g_idPPReadAt, $g_idPPAsk, $g_idPPReadAgain
+Global $g_idPPHintBar, $g_idPPHint, $g_idPPSpecies, $g_idPPLearn, $g_idPPReadAt, $g_idPPAsk, $g_idPPReadAgain
 
 ; Builds the page on $g_hPTPet (call after the Hatch page and the game-data load) and shows the last remembered read.
 Func _PP_Build($W)
@@ -38,9 +38,9 @@ Func _PP_Build($W)
 		$g_aidPPTile[$i][3] = $aB[0]
 		$g_aidPPTile[$i][4] = $aB[1]
 	Next
-	; talent rows (184..388)
+	; talent rows (184..372)
 	For $i = 0 To 5
-		Local $y = 184 + $i * 34
+		Local $y = 184 + $i * 32
 		$g_aidPPRow[$i][0] = _PT_Pic(19, $y + 3, 22, 22)
 		$g_aidPPRow[$i][1] = _PD_Label("", 46, $y + 6, 132, 18, 0x1D2B2E, $iRow, 9, 700)
 		$g_aidPPRow[$i][2] = _PD_Label("", 180, $y + 7, 110, 16, $PD_C_MUTED, $iRow, 8)
@@ -50,9 +50,10 @@ Func _PP_Build($W)
 		$g_aidPPRow[$i][5] = $aR[0]
 		$g_aidPPRow[$i][6] = $aR[1]
 	Next
-	$g_idPPHintBar = _PD_Label("", 14, 394, 3, 20, -1, $PD_C_GOLD)
-	$g_idPPHint = _PD_Label("", 17, 394, $W - 31, 20, 0x6A4A00, 0xFFF8E6, 8.5, 400, $SS_CENTERIMAGE)
-	$g_idPPSpecies = _PD_Label("", 14, 418, $W - 28, 18, $PD_C_MUTED, $PD_C_PANEL, 8, 400, $SS_LEFTNOWORDWRAP)
+	$g_idPPHintBar = _PD_Label("", 14, 378, 3, 20, -1, $PD_C_GOLD)
+	$g_idPPHint = _PD_Label("", 17, 378, $W - 31, 20, 0x6A4A00, 0xFFF8E6, 8.5, 400, $SS_CENTERIMAGE)
+	$g_idPPSpecies = _PD_Label("", 14, 401, $W - 28, 18, $PD_C_MUTED, $PD_C_PANEL, 8, 400, $SS_LEFTNOWORDWRAP)
+	$g_idPPLearn = _PD_Label("", 14, 420, $W - 28, 18, $PD_C_TEAL, $PD_C_PANEL, 8, 400, $SS_LEFTNOWORDWRAP)
 	; footer (440..474): when it was read, the ask, Read again; PetTools' status line underneath
 	$g_idPPReadAt = _PD_Label("", 14, 440, 100, 16, $PD_C_TEAL, $PD_C_PANEL, 8.5, 700)
 	$g_idPPAsk = _PD_Label($PP_ASK, 116, 441, 226, 16, $PD_C_MUTED, $PD_C_PANEL, 8)
@@ -98,55 +99,76 @@ Func _PP_Tick()
 		_PP_Fill()
 	EndIf
 	If $g_iPPPid Then
-		If $g_bRunning Or $g_bStartRequested Then ; a dance run comes first
-			ProcessClose($g_iPPPid)
-			_PP_Stopped("")
-		ElseIf Not ProcessExists($g_iPPPid) Then
-			_PP_Stopped("")
-			_PP_Done()
-		ElseIf TimerDiff($g_hPPTimer) > 30000 Then
-			ProcessClose($g_iPPPid)
-			_PP_Stopped("Couldn't read your pet window")
-		EndIf
+		Local $iEnd = _PP_Poll($g_iPPPid, $g_hPPTimer, "Couldn't read your pet window")
+		If $iEnd Then _PT_Set($g_idPPAsk, $PP_ASK)
+		If $iEnd = 1 Then _PP_Done()
 		Return
 	EndIf
-	If $g_bRunning Or $g_bStartRequested Then Return
-	; Once per opening: "was open" ends only when the pixels don't match. The hit chain restarts after a read (no
-	; checks while the helper runs), and that short chain alone must not count as the window closing and reopening.
-	Local $bOpen = _PS_IsOpen("pet")
-	Local $bSeen = @extended
-	If $bOpen And Not $g_bPPWasOpen Then _PP_Start()
-	If $bOpen Then
-		$g_bPPWasOpen = True
-	ElseIf Not $bSeen Then
-		$g_bPPWasOpen = False
+	If Not ($g_bRunning Or $g_bStartRequested) And _PP_Opened("pet", $g_bPPWasOpen) Then _PP_Start()
+EndFunc
+
+; A running helper: 1 when it has ended (read its output), -1 when it was stopped (a dance run comes first, or it ran
+; 30 s: $sFail is logged), 0 while it runs. $iPid is 0 afterwards.
+Func _PP_Poll(ByRef $iPid, $hTimer, $sFail)
+	If $g_bRunning Or $g_bStartRequested Then
+		ProcessClose($iPid)
+	ElseIf Not ProcessExists($iPid) Then
+		$iPid = 0
+		Return 1
+	ElseIf TimerDiff($hTimer) > 30000 Then
+		ProcessClose($iPid)
+		_PD_Log($sFail)
+	Else
+		Return 0
 	EndIf
+	$iPid = 0
+	Return -1
 EndFunc
 
-Func _PP_Stopped($sLog)
-	$g_iPPPid = 0
-	_PT_Set($g_idPPAsk, $PP_ASK)
-	If $sLog <> "" Then _PD_Log($sLog)
+; True once per opening of $sWin (check only while idle). "Was open" ends only when the pixels don't match: the hit
+; chain restarts after a read (no checks while the helper runs), and that short chain alone must not count as the
+; window closing and reopening.
+Func _PP_Opened($sWin, ByRef $bWasOpen)
+	Local $bOpen = _PS_IsOpen($sWin)
+	Local $bSeen = @extended, $bNew = $bOpen And Not $bWasOpen
+	If $bOpen Then
+		$bWasOpen = True
+	ElseIf Not $bSeen Then
+		$bWasOpen = False
+	EndIf
+	Return $bNew
 EndFunc
 
-; Captures the game client and starts the helper's ocr command without waiting for it.
+; Captures the game client and starts the helper's ocr command on $sWin's regions without waiting for it.
+; The pid, or 0 after logging $sFail. The output goes to _PP_OcrOut($sWin).
+Func _PP_RunOcr($sWin, $sFail)
+	Local $sCap = $g_sArtDir & "\cap_" & $sWin & ".png", $sOut = _PP_OcrOut($sWin), $iPid = 0
+	If _PS_Capture($sCap) Then
+		FileDelete($sOut)
+		If Not FileExists($sOut) Then $iPid = Run('powershell -NoProfile -ExecutionPolicy Bypass -File "' & $g_sArtDir & '\WizPalHelper.ps1" ocr -Png "' & _
+				$sCap & '" -Regions "' & _PS_Regions($sWin) & '" -Icons "' & $g_sPTData & '\icons" -Out "' & $sOut & '"', "", @SW_HIDE)
+	EndIf
+	If $iPid = 0 Then _PD_Log($sFail)
+	Return $iPid
+EndFunc
+
+Func _PP_OcrOut($sWin)
+	Return $g_sArtDir & "\ocr_" & $sWin & ".txt"
+EndFunc
+
+; Samples the talent rows, then starts the read.
 Func _PP_Start()
 	If UBound($g_aGDTalents) = 0 Then Return _PD_Log("Your pet window is open, but I need your game files before I can read it.")
-	Local $sCap = $g_sArtDir & "\cap.png", $sOut = $g_sArtDir & "\ocr.txt"
 	$g_sPPRows = _PS_TalentRows()
-	If Not _PS_Capture($sCap) Then Return _PD_Log("Couldn't read your pet window")
-	FileDelete($sOut)
-	If FileExists($sOut) Then Return _PD_Log("Couldn't start the read")
-	$g_iPPPid = Run('powershell -NoProfile -ExecutionPolicy Bypass -File "' & $g_sArtDir & '\WizPalHelper.ps1" ocr -Png "' & $sCap & _
-			'" -Regions "' & _PS_Regions("pet") & '" -Out "' & $sOut & '"', "", @SW_HIDE)
-	If $g_iPPPid = 0 Then Return _PD_Log("Couldn't read your pet window")
+	$g_iPPPid = _PP_RunOcr("pet", "Couldn't read your pet window")
+	If $g_iPPPid = 0 Then Return
 	$g_hPPTimer = TimerInit()
 	_PT_Set($g_idPPAsk, "Reading your pet window" & ChrW(0x2026))
 EndFunc
 
 ; The helper has ended: parse, show, log, remember.
 Func _PP_Done()
-	Local $m = _RL_ReadPet($g_sArtDir & "\ocr.txt", _GD_PetNames(), _GD_TalentNames(), _GD_LevelNames(), $g_sPPRows)
+	Local $m = _RL_ReadPet(_PP_OcrOut("pet"), _GD_PetNames(), _GD_TalentNames(), _GD_LevelNames(), $g_sPPRows)
 	If Not IsMap($m) Then Return _PD_Log("Couldn't read your pet window")
 	$m.When = @YEAR & @MON & @MDAY & @HOUR & @MIN & @SEC
 	$g_mPPRead = $m
@@ -205,6 +227,7 @@ Func _PP_Fill()
 		_PP_Row($i, ($bHave And $i < UBound($aTal)) ? $aTal[$i] : Default)
 	Next
 	_PP_Hint($bHave ? $m : "")
+	_HR_LearnLine()
 	If Not $bHave Then Return
 
 	Local $mPet = _GD_Pet($m.Species), $mS = $m.Stats, $mMax = $m.Max, $aBad = $m.Bad

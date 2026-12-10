@@ -1,0 +1,111 @@
+#include-once
+; Wiz Pal: reads the in-game hatch window and the Hatch Kiosk by itself while idle and fills the Hatch tab's cards and
+; talent pools. Included by PetTools.au3 after PetPage.au3, whose read lifecycle it shares (_PP_Poll, _PP_Opened,
+; _PP_RunOcr). A read never switches tabs or takes focus, and only looks at the screen: never sends keys or clicks.
+; The last read is kept in memory only.
+
+Global Const $HR_ASK = "Open the hatch window or Hatch Kiosk in game and I'll read it."
+Global Const $HR_SIDES[2] = ["Left", "Right"]
+Global $g_iHRPid = 0, $g_hHRTimer = 0, $g_bHRWasOpen = False, $g_mHRRead = ""
+Global $g_aidHRPool[2][10], $g_aidHREdge[2]
+
+; The talent pools on the Hatch page (330..440): one column per side, ten 11-pixel rows at 8 pt (vertically centred,
+; so only the descenders' last pixel is cut). They take the place of the page's status line, which hides while a
+; pool shows (its text is in the log too).
+Func _HR_Build($W)
+	Local $cw = Int(($W - 28 - 8) / 2)
+	For $i = 0 To 1
+		Local $x0 = 14 + $i * ($cw + 8)
+		$g_aidHREdge[$i] = _PD_Label("", $x0, 330, 2, 110, -1, $i = 0 ? $PD_C_GOLD : $PD_C_SEA)
+		For $j = 0 To 9
+			$g_aidHRPool[$i][$j] = _PD_Label("", $x0 + 8, 330 + 11 * $j, $cw - 8, 11, $PD_C_MUTED, $PD_C_PANEL, 8, 400, BitOR($SS_CENTERIMAGE, $SS_LEFTNOWORDWRAP))
+		Next
+	Next
+EndFunc
+
+; Shows each side's pool while its card still shows the species that was read: learned names in normal text,
+; rarity words muted, unread slots "?".
+Func _HR_Pools()
+	Local $bAny = False
+	For $i = 0 To 1
+		Local $aSlots = "", $mS = IsMap($g_mHRRead) ? $g_mHRRead[$HR_SIDES[$i]] : ""
+		If IsMap($mS) And $mS.Species <> "" And StringStripWS(GUICtrlRead($g_aidPTCombo[$i]), 3) = $mS.Species Then $aSlots = $mS.Slots
+		Local $bShow = IsArray($aSlots)
+		$bAny = $bAny Or $bShow
+		_PT_Show($g_aidHREdge[$i], $bShow)
+		For $j = 0 To 9
+			_PT_Show($g_aidHRPool[$i][$j], $bShow)
+			If Not $bShow Then ContinueLoop
+			_PT_Set($g_aidHRPool[$i][$j], $aSlots[$j] = "" ? "?" : $aSlots[$j])
+			GUICtrlSetColor($g_aidHRPool[$i][$j], ($aSlots[$j] = "" Or _ArraySearch($RL_RARITY, $aSlots[$j]) >= 0) ? $PD_C_MUTED : 0x1D2B2E)
+		Next
+	Next
+	_PT_Show($g_aidPTStatus[1], Not $bAny)
+EndFunc
+
+; From _PT_Tick, every second: polls a running read, or starts one when the window opens while idle.
+Func _HR_Tick()
+	If $g_iHRPid Then
+		If _PP_Poll($g_iHRPid, $g_hHRTimer, "Couldn't read the hatch window") = 1 Then _HR_Done()
+		Return
+	EndIf
+	If Not ($g_bRunning Or $g_bStartRequested) And _PP_Opened("hatch", $g_bHRWasOpen) Then _HR_Start()
+EndFunc
+
+Func _HR_Start()
+	If UBound($g_aGDTalents) = 0 Then Return _PD_Log("The hatch window is open, but I need your game files before I can read it.")
+	$g_iHRPid = _PP_RunOcr("hatch", "Couldn't read the hatch window")
+	If $g_iHRPid Then $g_hHRTimer = TimerInit()
+EndFunc
+
+; The helper has ended: fill both cards (a side whose species wasn't read keeps its card), the pools and the Pet tab
+; line, and log. The on-screen Wow badge wins over game data when it is clear; a difference is logged.
+Func _HR_Done()
+	Local $m = _RL_ReadHatch(_PP_OcrOut("hatch"), _GD_PetNames(), _GD_TalentNames())
+	If Not IsMap($m) Then Return _PD_Log("Couldn't read the hatch window")
+	$g_mHRRead = $m
+	Local $asSp[2], $sBad = "", $sMore = ""
+	For $i = 0 To 1
+		Local $mS = $m[$HR_SIDES[$i]], $sSide = StringLower($HR_SIDES[$i]), $aBad = $mS.Bad
+		$asSp[$i] = $mS.Species = "" ? "?" : $mS.Species
+		For $s In $aBad
+			If $s <> "Species" Then $sBad &= ($sBad = "" ? "" : ", ") & $sSide & " " & StringLower($s)
+		Next
+		If $mS.Species = "" Then
+			$sMore &= @LF & "Couldn't read " & $sSide & " species, please check"
+			ContinueLoop
+		EndIf
+		Local $mPet = _GD_Pet($mS.Species)
+		If $mS.Wow >= 0 And IsMap($mPet) And $mS.Wow <> $mPet.Wow Then $sMore &= @LF & $HR_SIDES[$i] & " Wow badge shows " & _
+				$mS.Wow & ", game data says " & $mPet.Wow & " for " & $mS.Species & ": using " & $mS.Wow & "."
+		_PT_HatchSet($i, $mS.Species, $mS.Name, $mS.Wow)
+	Next
+	_HR_Pools()
+	_HR_LearnLine()
+	_PD_Log("Read " & ($m.Kiosk ? "kiosk" : "hatch") & ": " & $asSp[0] & " " & ChrW(0xD7) & " " & $asSp[1] & ($m.Cost = "" ? "" : ", cost " & $m.Cost) & ". See the Hatch tab.")
+	If $sBad <> "" Then $sMore &= @LF & "Couldn't read " & $sBad & ", please check"
+	For $s In StringSplit(StringTrimLeft($sMore, 1), @LF, 2)
+		If $s <> "" Then _PD_Log($s)
+	Next
+EndFunc
+
+Func _HR_OnReadAgain()
+	If $g_iHRPid Then Return
+	If $g_bHRWasOpen And Not $g_bRunning And Not $g_bStartRequested Then Return _HR_Start()
+	_PD_Log($HR_ASK)
+EndFunc
+
+; The Pet tab's "Still to learn" line, from the last hatch read's side that is the Pet tab's pet: same name (both
+; read, the hatch one 3 of 3) and species. Empty otherwise, or when that side has an unread slot.
+Func _HR_LearnLine()
+	Local $s = "", $mP = $g_mPPRead
+	If IsMap($g_mHRRead) And IsMap($mP) And $mP.Name <> "" Then
+		For $sKey In $HR_SIDES
+			Local $mS = $g_mHRRead[$sKey]
+			If $mS.Name <> $mP.Name Or $mS.Species <> $mP.Species Then ContinueLoop
+			Local $sLeft = _RL_StillToLearn($mS)
+			If $sLeft <> "" Then $s = "Still to learn: " & $sLeft & "; commoner ones come up more often."
+		Next
+	EndIf
+	_PT_Set($g_idPPLearn, $s)
+EndFunc

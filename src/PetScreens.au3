@@ -12,7 +12,8 @@ Global $g_mPSHits[], $g_mPSLast[] ; per window: consecutive matches, and when it
 ; Measured on .superpowers/captures/petstats.png (pet window, Talents page) against game.png (HUD, no window):
 ; each point is flat (5x5 within 10) on the pet window and differs by more than 80 on some channel in game.png.
 ; Window chrome only, not the portrait, bars or text that change from pet to pet. Tolerance as in Screens.au3.
-; Hatch and Kiosk windows have no rows yet (no captures), so they never count as open.
+; "hatch" is the own-pets hatch window and the Hatch Kiosk (one layout): measured on hatch_own.png and kiosk.png, each
+; point the same colour (within 6) on both, flat (5x5 within 5) and more than 80 away from game.png and petstats.png.
 Func _PS_LoadSignatures()
 	Local $aEmpty[0][5]
 	$g_aPSSig = $aEmpty
@@ -21,6 +22,11 @@ Func _PS_LoadSignatures()
 	_PS_AddSig("pet", 450, 150, 0xC8AE91, 20) ; right-page parchment left of the level name
 	_PS_AddSig("pet", 284, 40, 0xC2AA88, 20) ; left-page parchment under the PETS banner
 	_PS_AddSig("pet", 163, 216, 0xB5493F, 20) ; red TALENTS tab between the label and the count (Derby page: unverified)
+	_PS_AddSig("hatch", 400, 457, 0x5D92D3, 20) ; blue strip between the two pages
+	_PS_AddSig("hatch", 34, 251, 0x5977A5, 20) ; blue margin left of the left page
+	_PS_AddSig("hatch", 753, 462, 0x588BD3, 20) ; blue margin right of the right page
+	_PS_AddSig("hatch", 310, 162, 0xB59663, 20) ; parchment between the left WILL and POWER labels: a talent tooltip there stops the read
+	_PS_AddSig("hatch", 645, 197, 0x001442, 20) ; right DERBY bar between the label and the count
 EndFunc
 
 Func _PS_AddSig($sWin, $iX, $iY, $iColour, $iTol)
@@ -90,10 +96,31 @@ Func _PS_TalentRows()
 	Return $s
 EndFunc
 
-; OCR regions for the helper's ocr command, "name:x,y,w,h;...". Region names are what _RL_ReadPet reads.
-; Measured on petstats.png. Name, rank and talent rows as in the brief; species, XP and the stat values are wider
-; than the brief's boxes, which gave no 2-of-3 agreement on that capture (species "SCALY" twice, XP and three stats).
+; Regions for the helper's ocr command, "name:x,y,w,h[:mode];...". Region names are what _RL_ReadPet and
+; _RL_ReadHatch read. Pet: measured on petstats.png. Name, rank and talent rows as in the brief; species, XP and the stat
+; values are wider than the brief's boxes, which gave no 2-of-3 agreement on that capture (species "SCALY" twice, XP and three stats).
+; Hatch: measured on kiosk.png and hatch_own.png, per side (L, R): name, species, Talents and Derby counts, the five stat
+; lines (dark: thresholded, which made every stat read), ten slot rows by OCR plus their ink (dark text width: the rarity
+; words OCR can't read, "RARE" never; yellow text width: a learned name with a word dropped), the Wow badge star, and the
+; cost line under the left page.
 Func _PS_Regions($sWin)
+	If $sWin = "hatch" Then
+		Local $sH = "cost:78,553,222,42"
+		For $iSide = 0 To 1
+			Local $c = $iSide ? "R" : "L", $x = $iSide ? 342 : 0
+			$sH &= ";name" & $c & ":" & (115 + $iSide * 350) & ",2,225,26;species" & $c & ":" & (120 + $iSide * 345) & ",46,235,28"
+			$sH &= ";talents" & $c & ":" & (88 + $iSide * 342) & ",182,140,20;derby" & $c & ":" & (233 + $iSide * 342) & ",182,140,20"
+			$sH &= ";wow" & $c & ":" & (115 + $iSide * 558) & ",120,21,20:badge"
+			For $i = 0 To 4
+				$sH &= ";" & $RL_STATS[$i] & $c & ":" & ($iSide ? 434 : 258) & "," & (79 + 20 * $i) & ",116,18:dark"
+			Next
+			For $i = 0 To 9
+				$sH &= ";slot" & $c & ($i + 1) & ":" & (90 + $x) & "," & Int(208 + 35.5 * $i) & ",245,24"
+				$sH &= ";ink" & $c & ($i + 1) & ":" & (95 + $x) & "," & Int(210 + 35.5 * $i) & ",235,20:ink"
+			Next
+		Next
+		Return $sH
+	EndIf
 	If $sWin <> "pet" Then Return ""
 	Local $s = "name:440,52,250,30;species:460,100,220,26;rank:530,135,80,22;xp:590,176,120,26"
 	For $i = 0 To 4

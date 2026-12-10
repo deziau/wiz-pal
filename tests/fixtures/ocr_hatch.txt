@@ -1,0 +1,139 @@
+﻿cost	2	
+cost	3	COST: 31875
+cost	4	COST: 31875
+nameL	2	PARTNER PET
+nameL	3	PARTNER PET
+nameL	4	PARTNER PET
+speciesL	2	TROJAN HORSE
+speciesL	3	TROJAN HORSE
+speciesL	4	TROJAN HORSE
+talentsL	2	TALENTS 3/5
+talentsL	3	TALENTS 3/5
+talentsL	4	TALENTS 3/5
+derbyL	2	3/5
+derbyL	3	Dney 3/5
+derbyL	4	3/5
+wowL	badge	9 10.7 17.2
+StrengthL	2	180
+StrengthL	3	180
+StrengthL	4	180
+IntellectL	2	205
+IntellectL	3	205
+IntellectL	4	INTELLECT 205
+AgilityL	2	AGIUTY 180
+AgilityL	3	AGILITY
+AgilityL	4	180
+WillL	2	wut 200
+WillL	3	200
+WillL	4	200
+PowerL	2	PMR 200
+PowerL	3	PMR 200
+PowerL	4	200
+slotL1	2	LIFE STRIKER
+slotL1	3	LIFE STRIKER
+slotL1	4	LIFE STRIKER
+inkL1	ink	235 4140 84 527
+slotL2	2	ENTANGLE
+slotL2	3	ENTANGLE
+slotL2	4	ENTANGLE
+inkL2	ink	235 4254 65 429
+slotL3	2	
+slotL3	3	
+slotL3	4	
+inkL3	ink	34 268 0 0
+slotL4	2	
+slotL4	3	UNCONÅON
+slotL4	4	UNCONÅON
+inkL4	ink	72 553 0 0
+slotL5	2	
+slotL5	3	UNCOÅÅON
+slotL5	4	UNCONÅON
+inkL5	ink	72 552 0 0
+slotL6	2	xco».sao
+slotL6	3	UNCONÅON
+slotL6	4	UNCOÅÅON
+inkL6	ink	72 549 0 0
+slotL7	2	LIFE-QINGER
+slotL7	3	LIFE-QINGER
+slotL7	4	LIFE-ÄINGER
+inkL7	ink	235 4068 89 599
+slotL8	2	
+slotL8	3	EAC
+slotL8	4	EPIC
+inkL8	ink	29 223 0 0
+slotL9	2	-RAR
+slotL9	3	ULTRA-RARE
+slotL9	4	ULTRA-RARE
+inkL9	ink	87 591 0 0
+slotL10	2	-RARE
+slotL10	3	ULTRA-RARE
+slotL10	4	ULTRA-RARE
+inkL10	ink	86 596 0 0
+nameR	2	TEST PET
+nameR	3	TEST PET
+nameR	4	TEST PET
+speciesR	2	SCALY FRILLASALR
+speciesR	3	SCALY FRILLASALR
+speciesR	4	SCALY FRILLASAtn
+talentsR	2	TALENTS 4/5
+talentsR	3	TALENTS 4/5
+talentsR	4	TALENTS 4/5
+derbyR	2	4/5
+derbyR	3	Dney 4/5
+derbyR	4	4/5
+wowR	badge	8 10.3 17.1
+StrengthR	2	231
+StrengthR	3	231
+StrengthR	4	231
+IntellectR	2	205
+IntellectR	3	205 INTELLECT
+IntellectR	4	205 INTELLECT
+AgilityR	2	231 AGILITY
+AgilityR	3	231 AGILITY
+AgilityR	4	231 AGILITY
+WillR	2	237 wut
+WillR	3	237
+WillR	4	237 wut
+PowerR	2	224 PMR
+PowerR	3	224
+PowerR	4	224 POMR
+slotR1	2	PAIN-BRINæR
+slotR1	3	PAIN-BRINæR
+slotR1	4	PAIN-BRINCÆR
+inkR1	ink	235 4025 96 642
+slotR2	2	-RAR
+slotR2	3	ULTRA-RARE
+slotR2	4	ULTRA-RARE
+inkR2	ink	86 593 0 0
+slotR3	2	SPELL-PROOF
+slotR3	3	SPELL-PROOF
+slotR3	4	SPELL-PROOF
+inkR3	ink	235 4125 86 540
+slotR4	2	
+slotR4	3	
+slotR4	4	
+inkR4	ink	34 268 0 0
+slotR5	2	FAIRY FRIEND
+slotR5	3	FAIRY FRIEND
+slotR5	4	FAIRY FRIEND
+inkR5	ink	235 4106 90 568
+slotR6	2	
+slotR6	3	EAC
+slotR6	4	EPIC
+inkR6	ink	29 223 0 0
+slotR7	2	TRA-RAR
+slotR7	3	ULTRA-RARE
+slotR7	4	ULTRA-RARE
+inkR7	ink	86 595 0 0
+slotR8	2	UNICORN
+slotR8	3	UNICORN
+slotR8	4	UNICORN
+inkR8	ink	235 4285 55 395
+slotR9	2	ITRA-RAR
+slotR9	3	ULTRA-RARE
+slotR9	4	ULTRA-RARE
+inkR9	ink	86 591 0 0
+slotR10	2	UNCON*.ON
+slotR10	3	UNCONÅON
+slotR10	4	UNCONÅON
+inkR10	ink	72 550 0 0

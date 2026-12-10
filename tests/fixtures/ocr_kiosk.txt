@@ -1,0 +1,139 @@
+﻿cost	2	KIOSK COST 104997
+cost	3	KIOSK COST 104997
+cost	4	KIOSK COST 104997
+nameL	2	TEST PET
+nameL	3	TEST PET
+nameL	4	TEST PET
+speciesL	2	TANLXI
+speciesL	3	TANLXI
+speciesL	4	
+talentsL	2	TALENTS 2/5
+talentsL	3	TALENTS 2/5
+talentsL	4	TALENTS 2/5
+derbyL	2	2/5
+derbyL	3	Dney 2/5
+derbyL	4	2/5
+wowL	badge	8 15.0 21.7
+StrengthL	2	239
+StrengthL	3	239
+StrengthL	4	239
+IntellectL	2	205
+IntellectL	3	205
+IntellectL	4	INTELLECT 205
+AgilityL	2	AGIUTY 24S
+AgilityL	3	AGILITY 245
+AgilityL	4	24S
+WillL	2	wut 242
+WillL	3	242
+WillL	4	242
+PowerL	2	PMR 209
+PowerL	3	PMR 209
+PowerL	4	209
+slotL1	2	
+slotL1	3	EAC
+slotL1	4	EPIC
+inkL1	ink	29 223 0 0
+slotL2	2	DEFENDER
+slotL2	3	DEFENDER
+slotL2	4	DEFENDER
+inkL2	ink	235 4226 60 454
+slotL3	2	PAIN-BRINæR
+slotL3	3	PAIN-BRINCÆR
+slotL3	4	PAIN-BRINCÆR
+inkL3	ink	235 4025 96 642
+slotL4	2	
+slotL4	3	EAC
+slotL4	4	EPIC
+inkL4	ink	29 223 0 0
+slotL5	2	
+slotL5	3	
+slotL5	4	
+inkL5	ink	34 268 0 0
+slotL6	2	xco».sao
+slotL6	3	UNCONÅON
+slotL6	4	UNCOÅÅON
+inkL6	ink	72 549 0 0
+slotL7	2	
+slotL7	3	EAC
+slotL7	4	EPIC
+inkL7	ink	29 222 0 0
+slotL8	2	co».40
+slotL8	3	COB"ON
+slotL8	4	coNÅON
+inkL8	ink	54 417 0 0
+slotL9	2	-RAR
+slotL9	3	ULTRA-RARE
+slotL9	4	ULTRA-RARE
+inkL9	ink	87 591 0 0
+slotL10	2	
+slotL10	3	UNCOÅÅON
+slotL10	4	UNCONÅON
+inkL10	ink	72 552 0 0
+nameR	2	PARTNER PET
+nameR	3	PARTNER PET
+nameR	4	PARTNFR PET
+speciesR	2	FRONTIER DRAGON
+speciesR	3	FRONTIER DRAGON
+speciesR	4	FRONTIER DRAGON
+talentsR	2	TALENTS 5/5
+talentsR	3	TALENTS 5/5
+talentsR	4	TALENTS 5/5
+derbyR	2	5/5
+derbyR	3	Dney 5/5
+derbyR	4	5/5
+wowR	badge	10 11.8 30.4
+StrengthR	2	248
+StrengthR	3	248
+StrengthR	4	248
+IntellectR	2	248
+IntellectR	3	248 INTELLECT
+IntellectR	4	248 INTELLECT
+AgilityR	2	260 AGILITY
+AgilityR	3	260 AGILITY
+AgilityR	4	260 AGILITY
+WillR	2	260 wut
+WillR	3	260
+WillR	4	260 wut
+PowerR	2	244 PMR
+PowerR	3	244 PMR
+PowerR	4	244 POMR
+slotR1	2	PIERCE TRAIN
+slotR1	3	PIERCE TRAIN
+slotR1	4	PIERCE TRAIN
+inkR1	ink	235 4124 88 547
+slotR2	2	GUARDIAN WALL
+slotR2	3	GUARDIAN WALL
+slotR2	4	GUARDIAN WALL
+inkR2	ink	235 4003 109 663
+slotR3	2	
+slotR3	3	EPIC
+slotR3	4	EPIC
+inkR3	ink	29 223 0 0
+slotR4	2	SPELL-PROOF
+slotR4	3	SPELL-PROOF
+slotR4	4	SPELL-PROOF
+inkR4	ink	235 4125 86 540
+slotR5	2	
+slotR5	3	EPIC
+slotR5	4	EPIC
+inkR5	ink	29 223 0 0
+slotR6	2	
+slotR6	3	EAC
+slotR6	4	EPIC
+inkR6	ink	29 223 0 0
+slotR7	2	
+slotR7	3	EPIC
+slotR7	4	EPIC
+inkR7	ink	29 223 0 0
+slotR8	2	UNICORN
+slotR8	3	UNICORN
+slotR8	4	UNICORN
+inkR8	ink	235 4285 55 395
+slotR9	2	
+slotR9	3	EAC
+slotR9	4	EPIC
+inkR9	ink	29 223 0 0
+slotR10	2	DEFENDER'S
+slotR10	3	DEFENDER'S
+slotR10	4	DEFENDER'S RANDART
+inkR10	ink	235 3741 142 909

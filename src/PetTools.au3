@@ -34,12 +34,14 @@ Global $g_mPTPicSize[], $g_mPTPicKey[]
 Global $g_aidPTStatus[2]
 Global $g_aidPTCombo[2], $g_aidPTWow[2], $g_aidPTCaption[2], $g_aidPTSchoolPic[2], $g_aidPTSchoolTxt[2], $g_aidPTBadge[2], $g_aidPTExcl[2]
 Global $g_abPTAutoWow[2] = [False, False], $g_asPTPetName[2] = ["", ""]
+Global $g_asPTWowFor[2] = ["", ""], $g_aiPTWowRead[2] = [-1, -1] ; an on-screen Wow, while its species is picked
 Global $g_idPTBig, $g_idPTComes, $g_idPTBarL, $g_idPTBarR, $g_idPTBodies, $g_idPTTilesHead, $g_aidPTTileN[3], $g_aidPTTileC[3]
 Global $g_idPTSentence, $g_idPTWarn, $g_idPTEggPic, $g_idPTEgg, $g_idPTHatched, $g_idPTReadAgain, $g_idPTChanged
 Global Const $PT_TARGETS[3] = [0.75, 0.9, 0.99]
 #forcedef $g_bDemo ; declared in WizPal.au3
 #include "PetStrip.au3" ; timers strip, after the globals it uses
 #include "PetPage.au3" ; Pet page and reading the pet window
+#include "HatchRead.au3" ; reading the hatch window and Hatch Kiosk
 
 Func _PT_Init()
 	FileInstall(".\tools\WizPalHelper.ps1", $g_sArtDir & "\WizPalHelper.ps1", 1)
@@ -144,7 +146,8 @@ Func _PT_BuildHatch($W)
 	Next
 	$g_idPTSentence = _PD_Label("", 14, 286, $W - 28, 18, 0x1D2B2E, $PD_C_PANEL, 9)
 	$g_idPTWarn = _PD_Label("", 14, 306, $W - 28, 20, 0x6A4A00, 0xFFF8E6, 8.5, 400, $SS_CENTERIMAGE)
-	$g_aidPTStatus[1] = _PD_Label("", 14, 330, $W - 28, 18, $PD_C_MUTED, $PD_C_PANEL, 8.5) ; talent pools (330..440) come later
+	$g_aidPTStatus[1] = _PD_Label("", 14, 330, $W - 28, 18, $PD_C_MUTED, $PD_C_PANEL, 8.5) ; hidden while a talent pool shows
+	_HR_Build($W)
 
 	$g_idPTEggPic = _PT_Pic(14, 446, 24, 24)
 	$g_idPTEgg = _PD_Label("", 44, 446, 170, 24, 0x1D2B2E, $PD_C_PANEL, 9, 700, $SS_CENTERIMAGE)
@@ -152,7 +155,7 @@ Func _PT_BuildHatch($W)
 	GUICtrlSetOnEvent($g_idPTHatched, "_PS2_OnHatched")
 	$g_idPTReadAgain = _PD_Label("Read again", $W - 14 - 80, 446, 80, 24, $PD_C_TEAL, $PD_C_PANEL, 8.5, 400, BitOR($SS_RIGHT, $SS_CENTERIMAGE, $SS_NOTIFY))
 	GUICtrlSetFont($g_idPTReadAgain, 8.5, 400, 4)
-	GUICtrlSetOnEvent($g_idPTReadAgain, "_PT_OnReadAgain")
+	GUICtrlSetOnEvent($g_idPTReadAgain, "_HR_OnReadAgain")
 	$g_idPTChanged = GUICtrlCreateDummy()
 	GUICtrlSetOnEvent($g_idPTChanged, "_PT_HatchUpdate")
 	_PT_HatchUpdate()
@@ -189,6 +192,7 @@ EndFunc
 Func _PT_Tick()
 	_PS2_Tick()
 	_PP_Tick()
+	_HR_Tick()
 	If $g_iPTBuildPid = 0 Or $g_bRunning Or ProcessExists($g_iPTBuildPid) Then Return
 	$g_iPTBuildPid = 0
 	Local $sErr = StringStripWS(FileRead($g_sPTData & "\error.txt"), 3)
@@ -304,13 +308,17 @@ EndFunc
 
 ; ---- Hatch page ----
 
-; Fills one card, e.g. from a screen read (Task 10). $iSide 0 = left (yours), 1 = right (partner).
+; Fills one card, e.g. from a screen read. $iSide 0 = left (yours), 1 = right (partner). A Wow given here (the
+; on-screen badge) wins over the game data's for as long as this species stays picked.
 Func _PT_HatchSet($iSide, $sSpecies, $sPetName = "", $iWow = -1)
 	$g_asPTPetName[$iSide] = $sPetName
+	$g_asPTWowFor[$iSide] = ""
 	ControlSetText($g_hPTHatch, "", GUICtrlGetHandle($g_aidPTCombo[$iSide]), $sSpecies)
 	If IsNumber($iWow) And $iWow >= 0 And $iWow <= 10 Then
 		GUICtrlSetData($g_aidPTWow[$iSide], $iWow)
 		$g_abPTAutoWow[$iSide] = False
+		$g_asPTWowFor[$iSide] = $sSpecies
+		$g_aiPTWowRead[$iSide] = $iWow
 	EndIf
 	_PT_HatchUpdate()
 EndFunc
@@ -323,9 +331,9 @@ Func _PT_HatchUpdate()
 		Local $m = _GD_Pet($s)
 		$aPet[$i] = $m
 		If IsMap($m) Then
-			$aWow[$i] = $m.Wow
+			$aWow[$i] = ($g_asPTWowFor[$i] <> "" And $g_asPTWowFor[$i] = $s) ? $g_aiPTWowRead[$i] : $m.Wow
 			$abExcl[$i] = $m.Exclusive
-			_PT_Set($g_aidPTWow[$i], $m.Wow)
+			_PT_Set($g_aidPTWow[$i], $aWow[$i])
 			GUICtrlSetState($g_aidPTWow[$i], $GUI_DISABLE)
 			$g_abPTAutoWow[$i] = True
 		Else ; unknown species: only the Wow Factor the player typed counts
@@ -374,6 +382,7 @@ Func _PT_HatchUpdate()
 		_PT_Show($id, $bTiles)
 	Next
 	_PT_Set($g_idPTEgg, _PT_EggText($aPet[0], $aPet[1]))
+	_HR_Pools()
 EndFunc
 
 ; The egg rule is _TMR_EggTime: equal parents' times are certain, else the longer one, "up to".
@@ -415,10 +424,6 @@ EndFunc
 Func _PT_Show($id, $bShow)
 	Local $bNow = BitAND(GUICtrlGetState($id), $GUI_SHOW) = $GUI_SHOW
 	If $bNow <> $bShow Then GUICtrlSetState($id, $bShow ? $GUI_SHOW : $GUI_HIDE)
-EndFunc
-
-Func _PT_OnReadAgain()
-	_PD_Log("Open the hatch window or Hatch Kiosk in game and I'll read it.")
 EndFunc
 
 ; Pet combos: autocomplete while typing (not on Backspace/Delete); any edit of a combo or Wow box refreshes the odds.

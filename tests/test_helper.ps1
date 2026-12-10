@@ -75,6 +75,32 @@ if (Test-Path $cap) {
     $ErrorActionPreference = 'Stop'
 } else { Write-Output 'SKIP ocr: .superpowers\captures\petstats.png not found' }
 
+# Runs the helper's ocr on a capture; map region name -> its readings (text after "name<TAB>scale<TAB>").
+function Ocr([string]$png, [string]$regions, [string[]]$extra = @()) {
+    $o = Join-Path $env:TEMP "wizpal_ocr2_$PID.txt"
+    $ErrorActionPreference = 'Continue'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $helper ocr -Png $png -Regions $regions -Out $o @extra 2>&1 | Out-Null
+    $script:ocrCode = $LASTEXITCODE
+    $m = @{}
+    if (Test-Path $o) { foreach ($l in [IO.File]::ReadAllLines($o)) { $p = $l -split "`t", 3; $m[$p[0]] = @($m[$p[0]]) + $p[2] | Where-Object { $null -ne $_ } } }
+    Remove-Item $o -ErrorAction SilentlyContinue
+    $m
+}
+
+# --- dark and ink regions on the hatch captures (gitignored, so skipped on other PCs)
+$kiosk = Join-Path $root '.superpowers\captures\kiosk.png'
+$own = Join-Path $root '.superpowers\captures\hatch_own.png'
+if ((Test-Path $kiosk) -and (Test-Path $own)) {
+    $m = Ocr $kiosk 'st:258,79,116,18:dark;epic:95,210,235,20:ink;rare:95,352,235,20:ink;common:95,458,235,20:ink;uncommon:95,387,235,20:ink;ultra:95,494,235,20:ink;learned:95,245,235,20:ink;long:437,529,235,20:ink'
+    Check ($script:ocrCode -eq 0 -and @($m['st']).Count -eq 3) "ocr dark region: exit 0, three readings (exit $script:ocrCode)"
+    Check (@($m['st'] | Where-Object { $_ -match '\b239\b' }).Count -ge 2) "dark region reads Strength 239 twice ($($m['st'] -join ' / '))"
+    $ink = "$($m['epic']),$($m['rare']),$($m['common']),$($m['uncommon']),$($m['ultra'])"
+    Check ($ink -eq '29 223 0 0,34 268 0 0,54 417 0 0,72 549 0 0,87 591 0 0') "ink: dark width and count per rarity word, no yellow ($ink)"
+    Check ("$($m['learned']),$($m['long'])" -eq '235 4226 60 454,235 3741 142 909') "ink: yellow width and count of learned names Defender, Defender's Rampart ($($m['learned']),$($m['long']))"
+    $m = Ocr $own 'a:437,423,235,20:ink;b:100,286,10,10:ink'
+    Check ("$($m['a']),$($m['b'])" -eq '86 595 0 0,0 0 0 0') "ink on the own-pets window, and an empty region ($($m['a']),$($m['b']))"
+} else { Write-Output 'SKIP ink: hatch captures not found' }
+
 # --- real install
 $game = 'C:\ProgramData\KingsIsle Entertainment\Wizard101'
 if (-not (Test-Path "$game\Data\GameData\Root.wad")) { Write-Output 'SKIP real-install block: Root.wad not found'; Done }
@@ -153,6 +179,28 @@ try {
     $ok = $false
     if (Test-Path $png) { Add-Type -AssemblyName System.Drawing; $img = [Drawing.Image]::FromFile($png); $ok = $img.Width -gt 0 -and $img.Height -gt 0; $img.Dispose() }
     Check $ok 'icons\Art_Pet_Strength.png loads as an image'
+
+    # Wow badges on the hatch captures against the built icons: "best score second", best clearly below second
+    if ((Test-Path $kiosk) -and (Test-Path $own)) {
+        $badges = 'wl:115,120,21,20:badge;wr:673,120,21,20:badge'
+        $ic = @('-Icons', (Join-Path $out 'icons'))
+        $got = New-Object Collections.Generic.List[string]
+        foreach ($pair in @(@($kiosk, 8, 10), @($own, 9, 8))) {
+            $m = Ocr $pair[0] $badges $ic
+            foreach ($k in 'wl', 'wr') {
+                $f = "$($m[$k])" -split ' '
+                $want = if ($k -eq 'wl') { $pair[1] } else { $pair[2] }
+                Check ($f.Count -eq 3 -and [int]$f[0] -eq $want -and [double]$f[1] -le 30 -and [double]$f[2] -ge 1.2 * [double]$f[1]) "badge $k on $(Split-Path -Leaf $pair[0]): Wow $want clearly best ($($m[$k]))"
+                $got.Add("$($m[$k])")
+            }
+        }
+        Write-Output "badge scores: $($got -join ' / ')"
+        $m = Ocr (Join-Path $root '.superpowers\captures\game.png') $badges $ic
+        $f = "$($m['wl'])" -split ' '
+        Check ($f.Count -eq 3 -and [double]$f[1] -gt 30) "badge on the plain HUD is no match ($($m['wl']))"
+        $m = Ocr $kiosk $badges @('-Icons', (Join-Path $env:TEMP "wizpal_noicons_$PID"))
+        Check ("$($m['wl'])" -eq '' -and $script:ocrCode -eq 0) 'badge without icons: empty reading, exit 0'
+    } else { Write-Output 'SKIP badges: hatch captures not found' }
 
     $stamp = [IO.File]::ReadAllLines((Join-Path $out 'stamp.txt'))
     Check ($stamp[-1] -eq 'helper|1') 'stamp.txt ends with helper|1'
