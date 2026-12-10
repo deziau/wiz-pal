@@ -13,7 +13,7 @@ _Assert(Not _PS_Shows(HWnd(0x7FFFFFF0), 0, 0, @DesktopWidth - 1, @DesktopHeight 
 ; The signature rows against the saved captures (gitignored, so skipped on other PCs): a window counts as open only
 ; on its own captures. hatch.png is the kiosk with a talent tooltip over the left stats: it must not count.
 Local $sDir = @ScriptDir & "\..\.superpowers\captures\"
-If Not FileExists($sDir & "kiosk.png") Or Not FileExists($sDir & "hatch_own.png") Or Not FileExists($sDir & "petstats.png") Then
+If Not FileExists($sDir & "kiosk.png") Or Not FileExists($sDir & "hatch_own.png") Or Not FileExists($sDir & "petstats.png") Or Not FileExists($sDir & "game.png") Then
 	ConsoleWrite("SKIP signatures: captures not found" & @CRLF)
 	_Assert(True, "skipped")
 	_AssertDone()

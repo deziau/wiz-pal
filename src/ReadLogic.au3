@@ -188,25 +188,33 @@ EndFunc
 ; Digit string from the glyphs in $aRows matched to $mMasks (Map: digit -> glyph string, any size), or "".
 ; Glyphs with fewer than 15 ink pixels or under 11 rows of ink are dropped first (stray pixels of the globe's frame).
 ; Each remaining glyph and every mask go through _RL_NormGlyph; a glyph matches the nearest mask when that is at most
-; 40 of 256 pixels away and every other mask at least 12 further. One glyph without a match fails the whole read.
+; 40 of 256 pixels away and every other mask at least 12 further. One glyph without a match fails the whole read, and
+; so does a kept glyph touching the first or last column of $aRows: a digit cut by the box edge must not read as another.
 Func _RL_Digits($aRows, $mMasks)
-	Local $mNorm[]
+	If Not IsArray($aRows) Or UBound($aRows) = 0 Then Return ""
+	Local $mNorm[], $bLeft = False, $bRight = False
 	For $k In MapKeys($mMasks)
 		Local $sM = _RL_NormGlyph($mMasks[$k])
 		If $sM <> "" Then $mNorm[$k] = StringSplit($sM, "", 2)
 	Next
-	Local $sOut = ""
-	For $g In _RL_Glyphs($aRows)
+	For $sRow In $aRows
+		If StringLeft($sRow, 1) = "1" Then $bLeft = True
+		If StringRight($sRow, 1) = "1" Then $bRight = True
+	Next
+	Local $sOut = "", $aG = _RL_Glyphs($aRows)
+	For $j = 0 To UBound($aG) - 1
+		Local $g = $aG[$j]
 		StringReplace($g, "1", "1")
 		If @extended < 15 Then ContinueLoop
-		Local $sN = _RL_NormGlyph($g), $aR = StringSplit($g, "|", 2), $y0 = -1, $y1 = -1
+		Local $aR = StringSplit($g, "|", 2), $y0 = -1, $y1 = -1
 		For $y = 0 To UBound($aR) - 1
 			If Not StringInStr($aR[$y], "1") Then ContinueLoop
 			If $y0 < 0 Then $y0 = $y
 			$y1 = $y
 		Next
 		If $y1 - $y0 + 1 < 11 Then ContinueLoop
-		Local $aN = StringSplit($sN, "", 2), $iBest = 1000000, $iSecond = 1000000, $sKey = ""
+		If ($j = 0 And $bLeft) Or ($j = UBound($aG) - 1 And $bRight) Then Return ""
+		Local $aN = StringSplit(_RL_NormGlyph($g), "", 2), $iBest = 1000000, $iSecond = 1000000, $sKey = ""
 		For $k In MapKeys($mNorm)
 			Local $aM = $mNorm[$k], $d = 0
 			For $i = 0 To 255

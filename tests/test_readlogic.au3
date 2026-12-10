@@ -118,6 +118,14 @@ For $i = 0 To 11
 Next
 _Assert(_RL_Digits($aStray, $mM) = "13", "digits: a lone pixel and a 9-row blob are dropped")
 _Assert(_RL_Digits($aImg, $mM) = "", "digits: nothing left after dropping small glyphs")
+; a digit cut by the box edge fails the read (here "3" against the right edge, then "1" against the left one)
+Local $aCut = _T_Side($a1, $a3), $aCut2 = _T_Side($a1, $a3)
+For $i = 0 To 11
+	$aCut[$i] = StringTrimRight($aCut[$i], 1)
+	$aCut2[$i] = StringTrimLeft($aCut2[$i], 4)
+Next
+_Assert(_RL_Digits($aCut, $mM) = "" And _RL_Digits($aCut2, $mM) = "", "digits: a glyph touching the first or last column fails the read")
+_Assert(_RL_Digits($aStray, $mM) = "13", "digits: a dropped stray pixel in the first column doesn't fail it")
 ; Talent row backgrounds sampled from the pet window capture
 _Assert(_RL_RowKind(0x3D0000) = "T" And _RL_RowKind(0x004308) = "T", "row kind: dark red and dark green rows are learned")
 _Assert(_RL_RowKind(0xB97354) = "?", "row kind: salmon ??? row")
@@ -305,11 +313,11 @@ Func _T_PlainMatch($s, $aNames)
 	Return $sBest
 EndFunc
 
-; Two glyphs (equal row counts, top-aligned) side by side with a blank column between them.
+; Two glyphs (equal row counts, top-aligned) side by side with a blank column between them and one on each side.
 Func _T_Side($aL, $aR)
 	Local $a[UBound($aL)]
 	For $i = 0 To UBound($aL) - 1
-		$a[$i] = $aL[$i] & "0" & $aR[$i]
+		$a[$i] = "0" & $aL[$i] & "0" & $aR[$i] & "0"
 	Next
 	Return $a
 EndFunc

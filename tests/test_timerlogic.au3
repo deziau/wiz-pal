@@ -22,15 +22,21 @@ _Assert(_TMR_CheckTick(1800, 3, 600) = 600, "tick consistent")
 _Assert(_TMR_CheckTick(1800, 6, 600) = 300, "tick learned from gain")
 _Assert(_TMR_CheckTick(1800, 1, 600) = -1, "tick unclear")
 
-; EnergyLearn: [max learned, tick learned, anchor moves] for a reading against the anchor reading
-_Assert(_T_Learn(0, -1, 300, 12, 18, 600) = "-1,-1,True", "energy learn: no anchor -> becomes the anchor")
-_Assert(_T_Learn(0, 18, 1200, 18, 20, 600) = "18,-1,False", "energy learn: held 1200 s -> max, anchor kept")
-_Assert(_T_Learn(0, 18, 900, 18, 20, 600) = "-1,-1,False", "energy learn: held 900 s -> nothing yet")
-_Assert(_T_Learn(0, 10, 1800, 13, 18, 600) = "-1,600,True", "energy learn: 3 points in 1800 s -> tick 600, anchor moves")
-_Assert(_T_Learn(0, 10, 2700, 13, 18, 600) = "-1,900,True", "energy learn: 3 points in 2700 s -> tick 900")
-_Assert(_T_Learn(0, 10, 1200, 12, 18, 600) = "-1,-1,False", "energy learn: a rise under 1800 s keeps the anchor")
-_Assert(_T_Learn(0, 15, 1800, 18, 18, 600) = "-1,-1,True", "energy learn: a rise that reached the max gives no tick")
-_Assert(_T_Learn(0, 15, 600, 9, 18, 600) = "-1,-1,True", "energy learn: spent -> anchor moves")
+; EnergyLearn: [max learned, tick learned, rise anchor moves] for a reading against the rise anchor (LastT, LastN) and
+; the previous reading (PrevN, held since PrevT)
+_Assert(_T_Learn(0, -1, 0, -1, 300, 12) = "-1,-1,True", "energy learn: no anchor -> becomes the anchor")
+_Assert(_T_Learn(0, 18, 0, 18, 1200, 18) = "18,-1,False", "energy learn: held 1200 s -> max, anchor kept")
+_Assert(_T_Learn(0, 18, 0, 18, 900, 18) = "-1,-1,False", "energy learn: held 900 s -> nothing yet")
+_Assert(_T_Learn(0, 15, 300, 18, 1500, 18) = "18,-1,False", "energy learn: the max counts from when the value was first seen")
+_Assert(_T_Learn(0, 10, 3300, 15, 3600, 16) = "-1,600,True", "energy learn: 6 points in 3600 s -> tick 600, anchor moves")
+_Assert(_T_Learn(0, 10, 5100, 15, 5400, 16) = "-1,900,True", "energy learn: 6 points in 5400 s -> tick 900")
+_Assert(_T_Learn(0, 10, 3000, 12, 3300, 13) = "-1,-1,False", "energy learn: a rise under 3600 s keeps the anchor, no tick")
+_Assert(_T_Learn(0, 12, 3300, 17, 3600, 18) = "-1,-1,True", "energy learn: a rise that reached the max gives no tick")
+_Assert(_T_Learn(0, 15, 300, 15, 600, 9) = "-1,-1,True", "energy learn: spent below the anchor -> anchor moves")
+_Assert(_T_Learn(0, 15, 600, 16, 900, 15) = "-1,-1,True", "energy learn: below the previous reading -> anchor moves")
+; chains of readings, carried as the strip does: 15 -> 16 -> 15 (a point spent) must not look like 15 held for 1200 s
+_Assert(_T_Chain("0:15,600:16,900:15,1200:15,1500:15") = "", "energy chain 15 -> 16 -> 15: no max learned")
+_Assert(_T_Chain("0:16,600:17,1200:18,1800:18,2400:18") = "18", "energy chain reaching 18 and holding 1200 s: max 18")
 
 _Assert(_TMR_Wording($iNow, $iNow + 230) = "4 min", "wording minutes round up")
 _Assert(_TMR_Wording($iNow, $iNow + 6 * 3600 + 40 * 60) = "18:40", "wording same day")
@@ -95,7 +101,24 @@ _Assert(_TMR_EggTime("", "5m") = "" And _TMR_EggTime("5m", "soon") = "", "egg: u
 
 _AssertDone()
 
-Func _T_Learn($iLastT, $iLastN, $iNow, $n, $iMax, $iTick)
-	Local $a = _TMR_EnergyLearn($iLastT, $iLastN, $iNow, $n, $iMax, $iTick)
+Func _T_Learn($iLastT, $iLastN, $iPrevT, $iPrevN, $iNow, $n)
+	Local $a = _TMR_EnergyLearn($iLastT, $iLastN, $iPrevT, $iPrevN, $iNow, $n, 18, 600)
 	Return $a[0] & "," & $a[1] & "," & $a[2]
+EndFunc
+
+; "t:n,..." readings through _TMR_EnergyLearn, carried as _PS2_EnergyLearn does (max 20, tick 600). The maxes learned.
+Func _T_Chain($s)
+	Local $iLastT = 0, $iLastN = -1, $iPrevT = 0, $iPrevN = -1, $sOut = ""
+	For $p In StringSplit($s, ",", 2)
+		Local $aP = StringSplit($p, ":", 2), $iT = Int($aP[0]), $n = Int($aP[1])
+		Local $a = _TMR_EnergyLearn($iLastT, $iLastN, $iPrevT, $iPrevN, $iT, $n, 20, 600)
+		If $a[0] >= 1 And Not StringInStr("," & $sOut & ",", "," & $a[0] & ",") Then $sOut &= ($sOut = "" ? "" : ",") & $a[0]
+		If $a[2] Then
+			$iLastT = $iT
+			$iLastN = $n
+		EndIf
+		If $n <> $iPrevN Then $iPrevT = $iT
+		$iPrevN = $n
+	Next
+	Return $sOut
 EndFunc

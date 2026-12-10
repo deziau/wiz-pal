@@ -26,6 +26,7 @@ Global $g_iPS2Seen = 0, $g_iPS2Saved = 0 ; when the strip last looked (ini [Time
 Global $g_aidPS2Bg[3], $g_aidPS2Pic[3], $g_aidPS2Txt[3], $g_sPS2Shown = "-"
 Global $g_idPS2Plus, $g_idPS2Hint, $g_iPS2Busy = -1
 Global $g_iPS2ETry = 0, $g_iPS2ESeen = 0 ; last periodic globe read tried, last globe read that worked (this session)
+Global $g_iPS2EPrevN = -1, $g_iPS2EPrevT = 0 ; that reading's value, and since when the readings have shown it
 Global $g_sPS2Ini = @ScriptDir & "\WizPal.ini" ; = $PD_INI, which WizPal.au3 declares after its includes (Au3Check would warn)
 
 ; Builds the strip, loads [Timers] and reports timers that came due while the app was closed. Returns the strip window.
@@ -320,15 +321,20 @@ Func _PS2_EnergyTick()
 	Return SetExtended(1, $PS2_ENERGY_TICK)
 EndFunc
 
-; A globe reading $n at $iNow feeds the learners (_TMR_EnergyLearn) from the anchor reading [Energy] LastN, LastT.
-; Readings form a chain while each comes at most 660 s after the last (this session): across a gap or a restart the
-; energy may have been spent unseen, so the anchor restarts at this reading and nothing is learned.
+; A globe reading $n at $iNow feeds the learners (_TMR_EnergyLearn): the rise anchor is [Energy] LastN, LastT, the
+; previous reading $g_iPS2EPrevN. Readings form a chain while each comes at most 660 s after the last (this session):
+; across a gap or a restart the energy may have been spent unseen, so the chain restarts here and nothing is learned.
 Func _PS2_EnergyLearn($iNow, $n)
 	Local $iLastN = Int(IniRead($g_sPS2Ini, "Energy", "LastN", "-1")), $iLastT = Int(IniRead($g_sPS2Ini, "Energy", "LastT", "0"))
-	If $g_iPS2ESeen = 0 Or $iNow - $g_iPS2ESeen > 660 Or $iLastT <= 0 Or $iLastT > $iNow Then $iLastN = -1
+	If $g_iPS2ESeen = 0 Or $iNow - $g_iPS2ESeen > 660 Or $iLastT <= 0 Or $iLastT > $iNow Then
+		$iLastN = -1
+		$g_iPS2EPrevN = -1
+	EndIf
 	$g_iPS2ESeen = $iNow
 	Local $iMax = Int(IniRead($g_sPS2Ini, "Energy", "Max", "0")), $iTick = _PS2_EnergyTick(), $bAbout = @extended
-	Local $a = _TMR_EnergyLearn($iLastT, $iLastN, $iNow, $n, $iMax, $iTick)
+	Local $a = _TMR_EnergyLearn($iLastT, $iLastN, $g_iPS2EPrevT, $g_iPS2EPrevN, $iNow, $n, $iMax, $iTick)
+	If $n <> $g_iPS2EPrevN Then $g_iPS2EPrevT = $iNow
+	$g_iPS2EPrevN = $n
 	If $a[0] >= 1 And $a[0] <> $iMax Then
 		IniWrite($g_sPS2Ini, "Energy", "Max", $a[0])
 		_PD_Log("Max energy learned from the globe: " & $a[0] & ".")
