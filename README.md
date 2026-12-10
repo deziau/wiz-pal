@@ -4,7 +4,7 @@ Helpers for Wizard101 (formerly Pet Dance Pal). Today it plays the **Pet Dance**
 
 ## Download
 
-Get the latest `WizPal.exe` from the [Releases page](https://github.com/deziau/W101-PD-Script-Dezi/releases/latest). It's a single file: no installer.
+Get the latest `WizPal.exe` from the [Releases page](https://github.com/deziau/wiz-pal/releases/latest). It's a single file: no installer.
 
 ## Set up the game
 

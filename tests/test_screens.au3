@@ -14,7 +14,14 @@ $g_bStopRequested = False
 ; With rows, it waits for all of them to match the screen (offsets from $g_aGamePos).
 Local $aBase = [0, 0, 816, 639]
 $g_aGamePos = $aBase
+; Paint our own topmost square over (1,1) so the pixel can't change under the test
+; (a live desktop corner can redraw between reads).
+Local $hProbe = GUICreate("", 24, 24, 0, 0, 0x80000000, BitOR(0x8, 0x80)) ; WS_POPUP, WS_EX_TOPMOST|TOOLWINDOW
+GUISetBkColor(0x2E7D5B, $hProbe)
+GUISetState(@SW_SHOWNOACTIVATE, $hProbe)
+Sleep(150)
 Local $iNow = PixelGetColor(1, 1)
+_Assert($iNow = 0x2E7D5B, "probe square is under (1,1)")
 _PD_AddScreen("seen-test", 1, 1, $iNow, 0)
 _Assert(_PD_WaitScreen("seen-test", 500, 0) = "seen", "matching signature -> seen")
 _Assert(_PD_ScreenSeen("seen-test"), "screen seen check")
@@ -37,6 +44,7 @@ _Assert(_PD_WaitScreen("never|seen-test", 300, 0) = "seen", "either-screen: wait
 $g_bStopRequested = True
 _Assert(_PD_WaitScreen("never", 5000, 0) = "stopped", "stop ends signature wait")
 $g_bStopRequested = False
+GUIDelete($hProbe)
 
 ; captured in game on 2026-12-09: every screen the engine waits for has a signature, inside the 800x600 window
 Local $aEmpty[0][5]
