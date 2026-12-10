@@ -51,6 +51,30 @@ _Assert(_RL_Match("SPELL-PROOF .1", $aN) = "Spell-Proof", "match Spell-Proof")
 _Assert(_RL_Match("STORM-GMR", $aN) = "Storm-Giver", "match Storm-Giver")
 _Assert(_RL_Match("SCALY FRILLASALR", $aN) = "Scaly Frillasaur", "match Scaly Frillasaur")
 _Assert(_RL_Match("XYZZY", $aN) = "", "match none")
+_Assert(_RL_Lev("KITTEN", "SITTING") = 3 And _RL_Lev("KITTEN", "SITTING", 2) = 2 And _RL_Lev("ABC", "ABCDEFG", 3) = 3 And _RL_Lev("", "AB") = 2, "Lev and its cap")
+; the length filter, the cap and matching each reading once change nothing: every reading in the ocr fixtures, against
+; a list with near names, gives what plain matching (every name, exact distances) gives
+Local $aMix[0]
+_ArrayAdd($aMix, $aN)
+_ArrayAdd($aMix, "Tanuki|Frontier Dragon|Frontier Drake|Trojan Horse|Trojan Pony|Scaly Dragon|Rain Gnome|Defender|Defender's Rampart|Life-Bringer|Life-Giver|Epic|Rare|Common|Uncommon|Ultra-Rare|Baby|Teen|Adult|Ancient|Mega|Ultra")
+Local $aMixN = _RL_Names($aMix), $iSame = 0, $iAll = 0, $iHit = 0
+For $sF In StringSplit("ocr_pet.txt,ocr_kiosk.txt,ocr_hatch.txt", ",", 2)
+	Local $mF = _RL_OcrFile(@ScriptDir & "\fixtures\" & $sF)
+	For $k In MapKeys($mF)
+		Local $aF = $mF[$k], $aGot = _RL_MatchAll($aF, $aMixN)
+		For $i = 0 To UBound($aF) - 1
+			Local $sWant = _T_PlainMatch($aF[$i], $aMix)
+			$iAll += 1
+			If $sWant <> "" Then $iHit += 1
+			If $aGot[$i] == $sWant And _RL_Match($aF[$i], $aMix) == $sWant Then
+				$iSame += 1
+			Else
+				ConsoleWrite("differs: " & $aF[$i] & " -> " & $aGot[$i] & " / plain " & $sWant & @CRLF)
+			EndIf
+		Next
+	Next
+Next
+_Assert($iAll > 300 And $iHit > 30 And $iSame = $iAll, "fast matching = plain matching on " & $iSame & " of " & $iAll & " readings (" & $iHit & " matched)")
 
 ; Glyphs and digits
 ; 3-wide "1", an all-zero gap column, a 3-wide "3"
@@ -232,4 +256,23 @@ Func _T_HatchStats($m)
 		$s &= ($s = "" ? "" : " ") & (MapExists($mS, $k) ? $mS[$k] : "-")
 	Next
 	Return $s
+EndFunc
+
+; _RL_Match as first written: every name, exact distances.
+Func _T_PlainMatch($s, $aNames)
+	Local $n = _RL_Normalise($s)
+	If $n = "" Then Return ""
+	Local $iBest = 1000000, $iSecond = 1000000, $sBest = ""
+	For $i = 0 To UBound($aNames) - 1
+		Local $d = _RL_Lev($n, _RL_Normalise($aNames[$i]))
+		If $d < $iBest Then
+			$iSecond = $iBest
+			$iBest = $d
+			$sBest = $aNames[$i]
+		ElseIf $d < $iSecond Then
+			$iSecond = $d
+		EndIf
+	Next
+	If $iBest > Int(StringLen($n) / 4) + 1 Or $iSecond - $iBest < 2 Then Return ""
+	Return $sBest
 EndFunc

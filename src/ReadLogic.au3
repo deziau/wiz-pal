@@ -65,42 +65,64 @@ Func _RL_Normalise($s)
 	Return StringRegExpReplace($s, "[^A-Z]", "")
 EndFunc
 
-; Plain Levenshtein distance, two rows.
-Func _RL_Lev($a, $b)
+; Levenshtein distance, two rows; $iCap when it is $iCap or more (stops once a whole row reaches it).
+Func _RL_Lev($a, $b, $iCap = 1000000)
 	Local $la = StringLen($a), $lb = StringLen($b)
+	If Abs($la - $lb) >= $iCap Then Return $iCap
+	Local $ca = StringSplit($a, "", 2), $cb = StringSplit($b, "", 2)
 	Local $p[$lb + 1], $c[$lb + 1]
 	For $j = 0 To $lb
 		$p[$j] = $j
 	Next
 	For $i = 1 To $la
+		Local $x = $ca[$i - 1], $iMin = $i
 		$c[0] = $i
 		For $j = 1 To $lb
-			Local $cost = (StringMid($a, $i, 1) = StringMid($b, $j, 1)) ? 0 : 1
-			$c[$j] = $p[$j] + 1
-			If $c[$j - 1] + 1 < $c[$j] Then $c[$j] = $c[$j - 1] + 1
-			If $p[$j - 1] + $cost < $c[$j] Then $c[$j] = $p[$j - 1] + $cost
+			Local $v = $p[$j - 1] + (($x == $cb[$j - 1]) ? 0 : 1)
+			If $p[$j] + 1 < $v Then $v = $p[$j] + 1
+			If $c[$j - 1] + 1 < $v Then $v = $c[$j - 1] + 1
+			$c[$j] = $v
+			If $v < $iMin Then $iMin = $v
 		Next
+		If $iMin >= $iCap Then Return $iCap
 		$p = $c
 	Next
-	Return $p[$lb]
+	Return $p[$lb] < $iCap ? $p[$lb] : $iCap
 EndFunc
 
-; Best name, or "". Needs distance <= Int(len/4)+1 and the runner-up at least 2 further away.
+; [i][0] name, [i][1] its _RL_Normalise form. Already-prepared lists pass through, so a read prepares each list once.
+Func _RL_Names($aNames)
+	If Not IsArray($aNames) Or UBound($aNames, 0) = 2 Then Return $aNames
+	Local $a[UBound($aNames)][2]
+	For $i = 0 To UBound($aNames) - 1
+		$a[$i][0] = $aNames[$i]
+		$a[$i][1] = _RL_Normalise($aNames[$i])
+	Next
+	Return $a
+EndFunc
+
+; Best name, or "". Needs distance <= Int(len/4)+1 and the runner-up at least 2 further away. $aNames: a list or
+; _RL_Names(list). Distances are capped at Int(len/4)+3, and a name whose length differs by more than Int(len/4)+2 is
+; skipped (its distance is at least that difference): such a name can neither win nor be a runner-up close enough to
+; matter, so the result is the same as with every exact distance.
 Func _RL_Match($s, $aNames)
 	Local $n = _RL_Normalise($s)
 	If $n = "" Or Not IsArray($aNames) Then Return ""
+	$aNames = _RL_Names($aNames)
+	Local $iLen = StringLen($n), $iMax = Int($iLen / 4) + 1
 	Local $iBest = 1000000, $iSecond = 1000000, $sBest = ""
 	For $i = 0 To UBound($aNames) - 1
-		Local $d = _RL_Lev($n, _RL_Normalise($aNames[$i]))
+		If Abs(StringLen($aNames[$i][1]) - $iLen) > $iMax + 1 Then ContinueLoop
+		Local $d = _RL_Lev($n, $aNames[$i][1], $iMax + 2)
 		If $d < $iBest Then
 			$iSecond = $iBest
 			$iBest = $d
-			$sBest = $aNames[$i]
+			$sBest = $aNames[$i][0]
 		ElseIf $d < $iSecond Then
 			$iSecond = $d
 		EndIf
 	Next
-	If $iBest > Int(StringLen($n) / 4) + 1 Then Return ""
+	If $iBest > $iMax Then Return ""
 	If $iSecond - $iBest < 2 Then Return ""
 	Return $sBest
 EndFunc
@@ -198,13 +220,20 @@ Func _RL_VoteAll($aReads)
 	Return $s0
 EndFunc
 
+; Each reading matched to a name in $aNames ("" when none); readings that normalise alike are matched once.
+Func _RL_MatchAll($aReads, $aNames)
+	Local $a = $aReads, $mDone[]
+	For $i = 0 To UBound($a) - 1
+		Local $k = "#" & _RL_Normalise($a[$i])
+		If Not MapExists($mDone, $k) Then $mDone[$k] = _RL_Match($a[$i], $aNames)
+		$a[$i] = $mDone[$k]
+	Next
+	Return $a
+EndFunc
+
 ; Each reading matched to a name in $aNames ("" when none), then voted.
 Func _RL_VoteName($aReads, $aNames)
-	Local $a = $aReads
-	For $i = 0 To UBound($a) - 1
-		$a[$i] = _RL_Match($a[$i], $aNames)
-	Next
-	Return _RL_VoteText($a)
+	Return _RL_VoteText(_RL_MatchAll($aReads, $aNames))
 EndFunc
 
 ; Each reading parsed by $sParse (_RL_ParseStat / _RL_ParseFraction) to "a/b", voted, and returned as [a, b] or "".
@@ -266,6 +295,9 @@ EndFunc
 Func _RL_ReadPet($sFile, $aSpecies, $aTalents, $aLevels, $sRows = "")
 	Local $mR = _RL_OcrFile($sFile)
 	If Not IsMap($mR) Then Return ""
+	$aSpecies = _RL_Names($aSpecies)
+	$aTalents = _RL_Names($aTalents)
+	$aLevels = _RL_Names($aLevels)
 	Local $aNone[0], $aBad[0], $aTal[0], $mS[], $mMax[], $m[]
 	For $k In StringSplit("name,species,rank,xp,talent1,talent2,talent3,talent4,talent5,talent6," & _ArrayToString($RL_STATS, ","), ",", 2)
 		If Not MapExists($mR, $k) Then $mR[$k] = $aNone
@@ -359,6 +391,8 @@ Func _RL_ReadHatch($sFile, $aSpecies, $aTalents)
 	If Not IsMap($mR) Then Return ""
 	Local $aNames = $aTalents, $aNone[0], $m[]
 	_ArrayAdd($aNames, $RL_RARITY)
+	$aNames = _RL_Names($aNames)
+	$aSpecies = _RL_Names($aSpecies)
 	Local $iKiosk = 0, $aCost = MapExists($mR, "cost") ? $mR.cost : $aNone
 	For $i = 0 To UBound($aCost) - 1
 		If StringInStr(_RL_Normalise($aCost[$i]), "KIOSK") Then $iKiosk += 1
@@ -405,10 +439,9 @@ Func _RL_HatchSide($mR, $c, $aSpecies, $aNames)
 		Local $aInk = MapExists($mR, "ink" & $c & ($i + 1)) ? $mR["ink" & $c & ($i + 1)] : $aNone
 		Local $sInk = UBound($aInk) ? $aInk[0] : "", $aW = StringSplit($sInk, " ", 2)
 		Local $iYellow = UBound($aW) = 4 ? Number($aW[2]) : 0
+		$aRead = _RL_MatchAll($aRead, $aNames)
 		For $j = 0 To UBound($aRead) - 1
-			Local $sName = _RL_Match($aRead[$j], $aNames)
-			If $sName <> "" And _ArraySearch($RL_RARITY, $sName) < 0 And Not _RL_FitsWidth($sName, $iYellow) Then $sName = ""
-			$aRead[$j] = $sName
+			If $aRead[$j] <> "" And _ArraySearch($RL_RARITY, $aRead[$j]) < 0 And Not _RL_FitsWidth($aRead[$j], $iYellow) Then $aRead[$j] = ""
 		Next
 		Local $sVote = _RL_VoteText($aRead), $sWord = _RL_InkWord($sInk)
 		; a rarity word needs the ink (OCR misreads them: -RAR for ULTRA-RARE, COMMON for UNCOMMON), and OCR
