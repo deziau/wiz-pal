@@ -33,7 +33,8 @@ Global $g_aidPTTab[3], $g_aidPTTabPic[3], $g_iPTBuildPid = 0
 Global $g_mPTPicSize[], $g_mPTPicKey[]
 Global $g_aidPTStatus[2]
 Global $g_aidPTCombo[2], $g_aidPTWow[2], $g_aidPTCaption[2], $g_aidPTSchoolPic[2], $g_aidPTSchoolTxt[2], $g_aidPTBadge[2], $g_aidPTExcl[2]
-Global $g_abPTAutoWow[2] = [False, False], $g_asPTPetName[2] = ["", ""]
+Global $g_abPTAutoWow[2] = [False, False], $g_asPTPetName[2] = ["", ""], $g_abPTUnread[2] = [False, False]
+Global $g_bPTGameChecked = False ; the cache was checked against the running game's own install
 Global $g_asPTWowFor[2] = ["", ""], $g_aiPTWowRead[2] = [-1, -1] ; an on-screen Wow, while its species is picked
 Global $g_idPTBig, $g_idPTComes, $g_idPTBarL, $g_idPTBarR, $g_idPTBodies, $g_idPTTilesHead, $g_aidPTTileN[3], $g_aidPTTileC[3]
 Global $g_idPTSentence, $g_idPTWarn, $g_idPTEggPic, $g_idPTEgg, $g_idPTHatched, $g_idPTReadAgain, $g_idPTChanged
@@ -169,12 +170,19 @@ Func _PT_GameExe()
 	Return _WinAPI_GetProcessFileName($iPid)
 EndFunc
 
-; Loads the cache; rebuilds it in the background when missing or stale (never in --demo once a cache exists).
+; Loads the cache, then checks it.
 Func _PT_StartData()
 	Local $bHave = _GD_Load($g_sPTData)
 	If $bHave Then _PT_DataReady()
+	_PT_CheckData($bHave, _PT_GameExe())
+EndFunc
+
+; Rebuilds the cache in the background when missing or stale (never in --demo once a cache exists). At start-up, and
+; once more (from _PT_Tick, while idle) when the game first shows up, if the start-up check couldn't use its path.
+Func _PT_CheckData($bHave, $sExe)
+	$g_bPTGameChecked = $sExe <> "" Or ($bHave And $g_bDemo)
 	If $bHave And $g_bDemo Then Return
-	Local $sRoot = _GD_FindInstall(_PT_GameExe())
+	Local $sRoot = _GD_FindInstall($sExe)
 	If $sRoot = "" Then
 		If Not $bHave Then _PT_Status("Couldn't find Wizard101. Type the Wow Factors below.")
 		Return
@@ -193,6 +201,10 @@ Func _PT_Tick()
 	_PS2_Tick()
 	_PP_Tick()
 	_HR_Tick()
+	If Not $g_bPTGameChecked And $g_iPTBuildPid = 0 And Not ($g_bRunning Or $g_bStartRequested) Then
+		Local $sExe = _PT_GameExe()
+		If $sExe <> "" Then _PT_CheckData(UBound($g_aGDPets) > 0, $sExe)
+	EndIf
 	If $g_iPTBuildPid = 0 Or $g_bRunning Or ProcessExists($g_iPTBuildPid) Then Return
 	$g_iPTBuildPid = 0
 	Local $sErr = StringStripWS(FileRead($g_sPTData & "\error.txt"), 3)
@@ -313,6 +325,7 @@ EndFunc
 Func _PT_HatchSet($iSide, $sSpecies, $sPetName = "", $iWow = -1)
 	$g_asPTPetName[$iSide] = $sPetName
 	$g_asPTWowFor[$iSide] = ""
+	$g_abPTUnread[$iSide] = False
 	ControlSetText($g_hPTHatch, "", GUICtrlGetHandle($g_aidPTCombo[$iSide]), $sSpecies)
 	If IsNumber($iWow) And $iWow >= 0 And $iWow <= 10 Then
 		GUICtrlSetData($g_aidPTWow[$iSide], $iWow)
@@ -323,13 +336,27 @@ Func _PT_HatchSet($iSide, $sSpecies, $sPetName = "", $iWow = -1)
 	_PT_HatchUpdate()
 EndFunc
 
+; A side whose species a read couldn't read: emptied, so no earlier pick or typed Wow pairs with the fresh side and no
+; % shows; its caption asks for a pick until one is made.
+Func _PT_HatchUnread($iSide)
+	$g_asPTPetName[$iSide] = ""
+	$g_asPTWowFor[$iSide] = ""
+	$g_abPTUnread[$iSide] = True
+	$g_abPTAutoWow[$iSide] = False
+	ControlSetText($g_hPTHatch, "", GUICtrlGetHandle($g_aidPTCombo[$iSide]), "")
+	_PT_Set($g_aidPTWow[$iSide], "")
+	_PT_HatchUpdate()
+EndFunc
+
 Func _PT_HatchUpdate()
-	Local $aWow[2], $abExcl[2] = [False, False], $asName[2], $aPet[2]
+	Local $aWow[2], $abExcl[2] = [False, False], $asName[2], $aPet[2], $bSibling = False
 	For $i = 0 To 1
 		Local $s = StringStripWS(GUICtrlRead($g_aidPTCombo[$i]), 3)
 		$asName[$i] = $s <> "" ? $s : ($i = 0 ? "Left pet" : "Right pet")
+		If $s <> "" Then $g_abPTUnread[$i] = False
 		Local $m = _GD_Pet($s)
 		$aPet[$i] = $m
+		$bSibling = $bSibling Or _GD_SiblingDiffers($s)
 		If IsMap($m) Then
 			$aWow[$i] = ($g_asPTWowFor[$i] <> "" And $g_asPTWowFor[$i] = $s) ? $g_aiPTWowRead[$i] : $m.Wow
 			$abExcl[$i] = $m.Exclusive
@@ -365,12 +392,18 @@ Func _PT_HatchUpdate()
 		Next
 		_PT_Set($g_idPTSentence, _HL_Sentence($q))
 	EndIf
+	; the last hatch read's note first (it stays until the next read or a new pick); a sibling can mean a wrong %
 	Local $sWarn = ""
-	If Not $bOdds Then
-		$sWarn = "Wow Factor unknown: type it in."
-	ElseIf $abExcl[1] Then
-		$sWarn = "An Exclusive pet only comes back from the LEFT."
-	EndIf
+	Select
+		Case $g_sHRNote <> ""
+			$sWarn = $g_sHRNote
+		Case Not $bOdds
+			$sWarn = "Wow Factor unknown: type it in."
+		Case $bSibling
+			$sWarn = "Another pet shares a picked pet's name; check its Wow Factor."
+		Case $abExcl[1]
+			$sWarn = "An Exclusive pet only comes back from the LEFT."
+	EndSelect
 	_PT_Set($g_idPTWarn, "  " & $sWarn)
 	_PT_Show($g_idPTWarn, $sWarn <> "")
 	Local $aOdds[5] = [$g_idPTBig, $g_idPTComes, $g_idPTBarL, $g_idPTBarR, $g_idPTBodies]
@@ -403,9 +436,16 @@ Func _PT_DurationText($iSec)
 	Return $s = "" ? "0 s" : StringTrimLeft($s, 1)
 EndFunc
 
-; School badge (icon, else the school's name), Wow badge (none for Wow 0 or unknown) and the Exclusive flag.
+; Caption (a read's problem or a same-name sibling first, else the pet's name or the side), school badge (icon, else
+; the school's name), Wow badge (none for Wow 0 or unknown) and the Exclusive flag.
 Func _PT_Card($i, $m, $iWow)
-	_PT_Set($g_aidPTCaption[$i], $g_asPTPetName[$i] <> "" ? $g_asPTPetName[$i] : ($i = 0 ? "left " & ChrW(0xB7) & " yours" : "right " & ChrW(0xB7) & " partner"))
+	Local $sCap = $g_asPTPetName[$i] <> "" ? $g_asPTPetName[$i] : ($i = 0 ? "left " & ChrW(0xB7) & " yours" : "right " & ChrW(0xB7) & " partner")
+	Local $bSibling = IsMap($m) And _GD_SiblingDiffers($m.Name), $bNote = $g_abPTUnread[$i] Or $bSibling
+	If $g_abPTUnread[$i] Then $sCap = "couldn't read, please pick it"
+	If $bSibling Then $sCap = "another pet shares this name" ; the full sentence doesn't fit the card: tooltip and warning line
+	_PT_Set($g_aidPTCaption[$i], $sCap)
+	GUICtrlSetColor($g_aidPTCaption[$i], $bNote ? 0x6A4A00 : $PD_C_MUTED)
+	GUICtrlSetTip($g_aidPTCaption[$i], $bSibling ? "Another pet shares this name; check its Wow Factor." : "")
 	Local $sSchool = IsMap($m) ? $m.School : "", $sIcon = _PT_Icon("Art_School_" & $sSchool)
 	Local $bIcon = $sSchool <> "" And FileExists($sIcon)
 	_PT_SetPic($g_aidPTSchoolPic[$i], $bIcon ? $sIcon : "")
@@ -433,6 +473,7 @@ Func _PT_OnCommand($hWnd, $iMsg, $wParam, $lParam)
 	For $i = 0 To 1
 		If $id = $g_aidPTCombo[$i] And ($iCode = $CBN_EDITCHANGE Or $iCode = $CBN_SELCHANGE) Then
 			If $iCode = $CBN_EDITCHANGE And Not _IsPressed("08") And Not _IsPressed("2E") Then _GUICtrlComboBox_AutoComplete($lParam)
+			$g_sHRNote = "" ; a new pick: the last read's note is done with
 			GUICtrlSendToDummy($g_idPTChanged)
 		ElseIf $id = $g_aidPTWow[$i] And $iCode = $EN_CHANGE Then
 			GUICtrlSendToDummy($g_idPTChanged)

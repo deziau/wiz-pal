@@ -150,6 +150,8 @@ Sleep(300)
 ControlClick($h, "", "[CLASS:Static; TEXT:Read again; INSTANCE:2]") ; INSTANCE:1 is the Pet page's
 Sleep(300)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Open the hatch window or Hatch Kiosk in game and I'll read it."), "Read again asks for the hatch window")
+; WinGetText sees visible text only, and the log is hidden under the page: the ask must be on the page itself
+_Assert(StringInStr(WinGetText($h), "Open the hatch window or Hatch Kiosk in game and I'll read it.") And Not ControlCommand($h, "", "Edit4", "IsVisible"), "Read again: the ask shows on the Hatch page")
 WinSetOnTop($h, "", 1)
 WinActivate($h)
 Sleep(300)
@@ -175,6 +177,7 @@ _Assert(StringInStr($sPet, "check Intellect") And StringInStr($sPet, ", check"),
 ControlClick($h, "", "[CLASS:Static; TEXT:Read again; INSTANCE:1]")
 Sleep(300)
 _Assert(StringInStr(ControlGetText($h, "", "Edit4"), "Open your pet window in game and I'll read it."), "Pet: Read again asks for the pet window")
+_Assert(StringInStr(WinGetText($h), "Open your pet window in game and I'll read it.") And Not ControlCommand($h, "", "Edit4", "IsVisible"), "Pet: the ask shows on the Pet page")
 ControlClick($h, "", "[CLASS:Static; TEXT:Dance]")
 Sleep(400)
 

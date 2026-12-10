@@ -261,8 +261,13 @@ Func _PP_Fill()
 	_PT_Set($g_idPPSpecies, $sFit)
 	GUICtrlSetTip($g_idPPSpecies, $sFit == $sStart ? "" : $sStart)
 	Local $sDay = StringLeft($m.When, 8) = @YEAR & @MON & @MDAY ? "" : StringMid($m.When, 7, 2) & "/" & StringMid($m.When, 5, 2) & " "
-	_PT_Set($g_idPPReadAt, "read " & $sDay & StringMid($m.When, 9, 2) & ":" & StringMid($m.When, 11, 2) & (UBound($aBad) ? ", check" : " " & ChrW(0x2713)))
-	GUICtrlSetColor($g_idPPReadAt, UBound($aBad) ? 0x6A4A00 : $PD_C_TEAL)
+	; the owner's pet name never reads (the card says "Your pet"), so an unread name alone isn't a "check"
+	Local $bCheck = False
+	For $s In $aBad
+		If $s <> "Name" Then $bCheck = True
+	Next
+	_PT_Set($g_idPPReadAt, "read " & $sDay & StringMid($m.When, 9, 2) & ":" & StringMid($m.When, 11, 2) & ($bCheck ? ", check" : " " & ChrW(0x2713)))
+	GUICtrlSetColor($g_idPPReadAt, $bCheck ? 0x6A4A00 : $PD_C_TEAL)
 EndFunc
 
 ; "a, b, c, d" cut at whole items to fit $iW pixels on one line in the label's font, ending ", …" when cut.
