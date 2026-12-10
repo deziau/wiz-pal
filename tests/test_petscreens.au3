@@ -34,20 +34,29 @@ For $i = 0 To UBound($aCases) - 1
 	_Assert($n >= 4 And $bAll = $aCases[$i][2], $aCases[$i][1] & " on " & $aCases[$i][0] & ": " & ($bAll ? "matches" : "no match"))
 Next
 
-; The energy globe on game.png (it shows 13): the yellow rows of the number's box, read with the font digits of a real
-; build (skipped without the install: no font data in the repo).
+; The energy globe: game.png shows 13 (the usual yellow mask reads it), hud3.png 99 on a full, yellow globe (only the
+; strict mask reads it). Yellow rows of the number's box, read with the font digits of a real build (skipped without
+; the install: no font data in the repo; hud3.png is optional).
 Local $hHud = _GDIPlus_BitmapCreateFromFile($sDir & "game.png")
-Local $aY = _PS_YellowRows($hHud, 46, 545, 43, 17)
-_GDIPlus_BitmapDispose($hHud)
-_Assert(UBound($aY) = 17 And StringLen($aY[0]) = 43 And StringInStr(_ArrayToString($aY, ""), "1"), "yellow rows: 17 rows of 43, some yellow")
+Local $aY = _PS_YellowRows($hHud, 46, 546, 43, 16)
+_Assert(UBound($aY) = 16 And StringLen($aY[0]) = 43 And StringInStr(_ArrayToString($aY, ""), "1"), "yellow rows: 16 rows of 43, some yellow")
 Local $sReal = "C:\ProgramData\KingsIsle Entertainment\Wizard101", $sOut = @TempDir & "\pdp_test_petscreens"
 If _GD_IsRoot($sReal) Then
 	DirRemove($sOut, 1)
 	ProcessWaitClose(_GD_StartBuild(@ScriptDir & "\..\tools\WizPalHelper.ps1", $sReal, $sOut), 300)
-	_Assert(_GD_Load($sOut) And _RL_Digits($aY, _GD_Digits()) = "13", "energy on game.png reads 13 with the install's font digits")
+	_Assert(_GD_Load($sOut) And _PS_EnergyDigits($hHud, 46, 546, _GD_Digits()) = "13", "energy on game.png reads 13 with the install's font digits")
+	If FileExists($sDir & "hud3.png") Then
+		Local $hFull = _GDIPlus_BitmapCreateFromFile($sDir & "hud3.png")
+		_Assert(_RL_Digits(_PS_YellowRows($hFull, 46, 546, 43, 16), _GD_Digits()) = "", "hud3.png: the usual mask merges digits and the full globe: no read")
+		_Assert(_PS_EnergyDigits($hFull, 46, 546, _GD_Digits()) = "99", "energy on hud3.png (full globe) reads 99 with the strict mask")
+		_GDIPlus_BitmapDispose($hFull)
+	Else
+		ConsoleWrite("SKIP full globe: hud3.png not found" & @CRLF)
+	EndIf
 	DirRemove($sOut, 1)
 Else
 	ConsoleWrite("SKIP energy digits: Wizard101 not found" & @CRLF)
 EndIf
+_GDIPlus_BitmapDispose($hHud)
 _GDIPlus_Shutdown()
 _AssertDone()

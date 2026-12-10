@@ -217,7 +217,7 @@ try {
     if ((Test-Path $hud) -and $dg.Count -eq 10) {
         Add-Type -AssemblyName System.Drawing
         $bm = New-Object Drawing.Bitmap $hud
-        $box = @(for ($y = 545; $y -le 561; $y++) { -join @(for ($x = 46; $x -le 88; $x++) { $c = $bm.GetPixel($x, $y); if ($c.R -gt 170 -and $c.G -gt 150 -and $c.B -lt 110) { '1' } else { '0' } }) })
+        $box = @(for ($y = 546; $y -le 561; $y++) { -join @(for ($x = 46; $x -le 88; $x++) { $c = $bm.GetPixel($x, $y); if ($c.R -gt 170 -and $c.G -gt 150 -and $c.B -lt 110) { '1' } else { '0' } }) })
         $bm.Dispose()
         $masks = @{}; foreach ($d in $dg) { $masks[$d.digit] = $d.rows }
         $got = Digits $box $masks

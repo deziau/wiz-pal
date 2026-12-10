@@ -102,13 +102,14 @@ Func _PS_ReadEnergy()
 		If $iTry Then Sleep(250)
 		Local $a = _PS_GameClientOrigin(), $hGame = WinGetHandle($PD_GAME_WINDOW)
 		If Not IsArray($a) Or Not $hGame Then Return -1
-		; the number sits at about x 55..73, y 546..560 with two digits; three stay inside the box
-		If Not _PS_Shows($hGame, $a[0] + 46, $a[1] + 545, $a[0] + 88, $a[1] + 561) Then Return -1
-		Local $hBmp = _ScreenCapture_Capture("", $a[0] + 46, $a[1] + 545, $a[0] + 88, $a[1] + 561, False)
+		; the box: client x 46..88, y 546..561; the digits sit at about x 55..73, y 546..560 with two of them, three stay
+		; inside. It starts below row 545, where a full globe's glossy highlight is as bright as the digits.
+		If Not _PS_Shows($hGame, $a[0] + 46, $a[1] + 546, $a[0] + 88, $a[1] + 561) Then Return -1
+		Local $hBmp = _ScreenCapture_Capture("", $a[0] + 46, $a[1] + 546, $a[0] + 88, $a[1] + 561, False)
 		If Not $hBmp Then Return -1
 		Local $hImg = _GDIPlus_BitmapCreateFromHBITMAP($hBmp)
 		_WinAPI_DeleteObject($hBmp)
-		Local $s = _RL_Digits(_PS_YellowRows($hImg, 0, 0, 43, 17), $mD)
+		Local $s = _PS_EnergyDigits($hImg, 0, 0, $mD)
 		_GDIPlus_BitmapDispose($hImg)
 		If $s = "" Or ($iTry And $s <> $sFirst) Then Return -1
 		$sFirst = $s
@@ -130,8 +131,17 @@ Func _PS_Shows($hGame, $iL, $iT, $iR, $iB)
 	Return True
 EndFunc
 
-; 0/1 rows of a box of a GDI+ bitmap: 1 where the pixel is the HUD numbers' yellow (R > 170, G > 150, B < 110).
-Func _PS_YellowRows($hImg, $iX, $iY, $iW, $iH)
+; The energy number in the 43x16 box at $iX, $iY of a GDI+ bitmap, read with digit masks $mD, or "". First with the
+; usual yellow mask; if that fails, with the strict one: a full globe's fill is yellow too (C7C709..E0E0xx) and merges
+; with the digits (FFFF00/EDED00, black outline), which only the strict mask keeps apart.
+Func _PS_EnergyDigits($hImg, $iX, $iY, $mD)
+	Local $s = _RL_Digits(_PS_YellowRows($hImg, $iX, $iY, 43, 16), $mD)
+	If $s = "" Then $s = _RL_Digits(_PS_YellowRows($hImg, $iX, $iY, 43, 16, 229, 229, 110), $mD)
+	Return $s
+EndFunc
+
+; 0/1 rows of a box of a GDI+ bitmap: 1 where the pixel is the HUD numbers' yellow (R > $iR, G > $iG, B < $iB).
+Func _PS_YellowRows($hImg, $iX, $iY, $iW, $iH, $iR = 170, $iG = 150, $iB = 110)
 	Local $aRows[$iH]
 	Local $tData = _GDIPlus_BitmapLockBits($hImg, $iX, $iY, $iW, $iH, $GDIP_ILMREAD, $GDIP_PXF32RGB)
 	If @error Or Not IsDllStruct($tData) Then Return $aRows
@@ -141,7 +151,7 @@ Func _PS_YellowRows($hImg, $iX, $iY, $iW, $iH)
 		Local $s = ""
 		For $x = 1 To $iW
 			Local $c = DllStructGetData($tPix, 1, $y * $iStride + $x)
-			$s &= (BitAND(BitShift($c, 16), 0xFF) > 170 And BitAND(BitShift($c, 8), 0xFF) > 150 And BitAND($c, 0xFF) < 110) ? "1" : "0"
+			$s &= (BitAND(BitShift($c, 16), 0xFF) > $iR And BitAND(BitShift($c, 8), 0xFF) > $iG And BitAND($c, 0xFF) < $iB) ? "1" : "0"
 		Next
 		$aRows[$y] = $s
 	Next
