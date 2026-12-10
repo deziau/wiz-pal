@@ -5,7 +5,7 @@
 
 Global $g_sGDError = ""
 Global $g_aGDPets[0], $g_aGDTalents[0], $g_aGDPlants[0], $g_aGDLevels[0][3]
-Global $g_mGDPetRow[], $g_mGDTalentRow[]
+Global $g_mGDPetRow[], $g_mGDTalentRow[], $g_mGDDigits[] ; digits: "0".."9" -> HUD font glyph rows (digits.tsv)
 
 Func _GD_IsRoot($sRoot)
 	Return $sRoot <> "" And FileExists($sRoot & "\Data\GameData\Root.wad")
@@ -40,7 +40,7 @@ EndFunc
 Func _GD_IsStale($sCacheDir, $sRoot)
 	Local $sHave = FileRead($sCacheDir & "\stamp.txt")
 	If @error Or $sHave = "" Then Return True
-	Local $sWant = _GD_StampFor($sRoot) & @CRLF & "helper|1"
+	Local $sWant = _GD_StampFor($sRoot) & @CRLF & "helper|2"
 	Return StringStripWS(StringReplace($sHave, @CR, ""), 3) <> StringStripWS(StringReplace($sWant, @CR, ""), 3)
 EndFunc
 
@@ -86,7 +86,8 @@ Func _GD_Split($s)
 	Return StringSplit($s, ",", 2)
 EndFunc
 
-; Loads the cache. All or nothing: globals are only replaced when every file read fine.
+; Loads the cache. All or nothing: globals are only replaced when every file read fine. digits.tsv is optional: missing
+; or unreadable, it gives no digits and no error (the energy is then typed).
 Func _GD_Load($sCacheDir)
 	Local $aP = _GD_ReadTsv($sCacheDir & "\pets.tsv", "name,template,wow,exclusive,school,egg,hatch,talents,derby")
 	If Not IsArray($aP) Then Return False
@@ -96,6 +97,10 @@ Func _GD_Load($sCacheDir)
 	If Not IsArray($aPl) Then Return False
 	Local $aL = _GD_ReadTsv($sCacheDir & "\levels.tsv", "index,name,xp")
 	If Not IsArray($aL) Then Return False
+	Local $mDig[], $aD = FileExists($sCacheDir & "\digits.tsv") ? _GD_ReadTsv($sCacheDir & "\digits.tsv", "digit,rows") : 0
+	For $i = 0 To UBound($aD) - 1
+		If StringRegExp($aD[$i][0], "^[0-9]$") And StringRegExp($aD[$i][1], "^[01]+(\|[01]+)*$") Then $mDig[$aD[$i][0]] = $aD[$i][1]
+	Next
 
 	Local $aPets[UBound($aP)], $mPetRow[], $n = 0
 	For $i = 0 To UBound($aP) - 1
@@ -145,6 +150,7 @@ Func _GD_Load($sCacheDir)
 	$g_mGDTalentRow = $mTalRow
 	$g_aGDPlants = $aPl
 	$g_aGDLevels = $aL
+	$g_mGDDigits = $mDig
 	$g_sGDError = ""
 	Return True
 EndFunc
@@ -165,6 +171,11 @@ Func _GD_SiblingDiffers($sName)
 		If IsMap($o) And ($o.Wow <> $m.Wow Or $o.Exclusive <> $m.Exclusive Or $o.Hatch <> $m.Hatch) Then Return True
 	Next
 	Return False
+EndFunc
+
+; Map "0".."9" -> glyph rows ("|"-joined 0/1) from digits.tsv; empty without it.
+Func _GD_Digits()
+	Return $g_mGDDigits
 EndFunc
 
 Func _GD_Talent($sName)

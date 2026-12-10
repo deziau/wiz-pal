@@ -66,6 +66,23 @@ Func _TMR_CheckTick($iElapsed, $iGain, $iTick)
 	Return -1
 EndFunc
 
+; One energy reading $n at $iNow against the anchor reading $iLastN at $iLastT (-1: none; the caller passes -1 too
+; when the readings between them weren't an unbroken chain). Returns [max learned or -1, tick learned or -1, True when
+; the anchor moves to this reading]. A value held 1200 s gives the max (_TMR_LearnMax: the anchor stays while it holds);
+; a rise measured over >= 1800 s gives the tick (_TMR_CheckTick, from the current $iTick) unless it reached the max,
+; whose cap hides part of the gain. A shorter rise keeps the anchor, so the gain adds up; a drop moves it.
+Func _TMR_EnergyLearn($iLastT, $iLastN, $iNow, $n, $iMax, $iTick)
+	Local $a[3] = [-1, -1, ($iLastN < 0 Or $n < $iLastN)]
+	If $iLastN < 0 Then Return $a
+	$a[0] = _TMR_LearnMax($iLastT, $iLastN, $iNow, $n)
+	If $a[0] >= 1 Then $iMax = $a[0]
+	If $n > $iLastN And $iNow - $iLastT >= 1800 Then
+		$a[2] = True
+		If $iMax < 1 Or $n < $iMax Then $a[1] = _TMR_CheckTick($iNow - $iLastT, $n - $iLastN, $iTick)
+	EndIf
+	Return $a
+EndFunc
+
 ; "ready", "N min" (rounded up, under an hour), "HH:MM" (same date) or "Ddd HH:MM".
 Func _TMR_Wording($iNow, $iDue)
 	Local $iLeft = $iDue - $iNow

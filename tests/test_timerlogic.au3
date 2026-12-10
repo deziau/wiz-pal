@@ -22,6 +22,16 @@ _Assert(_TMR_CheckTick(1800, 3, 600) = 600, "tick consistent")
 _Assert(_TMR_CheckTick(1800, 6, 600) = 300, "tick learned from gain")
 _Assert(_TMR_CheckTick(1800, 1, 600) = -1, "tick unclear")
 
+; EnergyLearn: [max learned, tick learned, anchor moves] for a reading against the anchor reading
+_Assert(_T_Learn(0, -1, 300, 12, 18, 600) = "-1,-1,True", "energy learn: no anchor -> becomes the anchor")
+_Assert(_T_Learn(0, 18, 1200, 18, 20, 600) = "18,-1,False", "energy learn: held 1200 s -> max, anchor kept")
+_Assert(_T_Learn(0, 18, 900, 18, 20, 600) = "-1,-1,False", "energy learn: held 900 s -> nothing yet")
+_Assert(_T_Learn(0, 10, 1800, 13, 18, 600) = "-1,600,True", "energy learn: 3 points in 1800 s -> tick 600, anchor moves")
+_Assert(_T_Learn(0, 10, 2700, 13, 18, 600) = "-1,900,True", "energy learn: 3 points in 2700 s -> tick 900")
+_Assert(_T_Learn(0, 10, 1200, 12, 18, 600) = "-1,-1,False", "energy learn: a rise under 1800 s keeps the anchor")
+_Assert(_T_Learn(0, 15, 1800, 18, 18, 600) = "-1,-1,True", "energy learn: a rise that reached the max gives no tick")
+_Assert(_T_Learn(0, 15, 600, 9, 18, 600) = "-1,-1,True", "energy learn: spent -> anchor moves")
+
 _Assert(_TMR_Wording($iNow, $iNow + 230) = "4 min", "wording minutes round up")
 _Assert(_TMR_Wording($iNow, $iNow + 6 * 3600 + 40 * 60) = "18:40", "wording same day")
 _Assert(_TMR_Wording($iNow, _TMR_FromDate("2026/12/12 09:00:00")) = "Sat 09:00", "wording other day")
@@ -84,3 +94,8 @@ _Assert(IsArray($e) And $e[0] = 86400 And $e[1] = True, "egg: longer side on the
 _Assert(_TMR_EggTime("", "5m") = "" And _TMR_EggTime("5m", "soon") = "", "egg: unknown or unparsable -> empty")
 
 _AssertDone()
+
+Func _T_Learn($iLastT, $iLastN, $iNow, $n, $iMax, $iTick)
+	Local $a = _TMR_EnergyLearn($iLastT, $iLastN, $iNow, $n, $iMax, $iTick)
+	Return $a[0] & "," & $a[1] & "," & $a[2]
+EndFunc

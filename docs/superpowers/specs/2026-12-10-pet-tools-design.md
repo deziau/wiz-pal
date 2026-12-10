@@ -1,6 +1,6 @@
 # Pet tools (Pet, Hatch, timers): design
 
-Status: approved by the owner on 2026-12-10; built on claude/pet-tools-3a25cd (energy-globe reading pending). Builds on Wiz Pal 2.0 ([2.0 design](2026-12-09-pet-dance-pal-2-design.md)). Evidence for every "read from the game" claim: [in-game data sources](../../research/2026-12-10-in-game-data-sources.md). Earlier idea ranking and the wiz-hatch deep dive: [tool ideas and hatch](../../research/2026-12-09-tool-ideas-and-hatch.md).
+Status: approved by the owner on 2026-12-10; built on claude/pet-tools-3a25cd. Builds on Wiz Pal 2.0 ([2.0 design](2026-12-09-pet-dance-pal-2-design.md)). Evidence for every "read from the game" claim: [in-game data sources](../../research/2026-12-10-in-game-data-sources.md). Earlier idea ranking and the wiz-hatch deep dive: [tool ideas and hatch](../../research/2026-12-09-tool-ideas-and-hatch.md).
 
 ## Intent
 

@@ -55,8 +55,8 @@ try {
     Check ([WizData]::Str($o[$hStr]) -eq '1260m') 'ParseBind: string round-trips'
     Check ([WizData]::Str([WizData]::Find($o, $hStr)) -eq '1260m') 'Find locates a property'
 } finally { Remove-Item $tmpWad -ErrorAction SilentlyContinue }
-Check ([WizData]::StampText("A|1|2`r`nB|missing|", 'x', 'y') -ceq "A|1|2`r`nB|missing|`r`nhelper|1`r`n") 'StampText: a given stamp as it is, plus helper|1'
-Check ([WizData]::StampText('', "$env:TEMP\nope_$PID\Root.wad", "$env:TEMP\nope_$PID\_Shared-WorldData.wad") -ceq "Root.wad|missing|`r`n_Shared-WorldData.wad|missing|`r`nhelper|1`r`n") 'StampText: no stamp given, the helper stamps the wads'
+Check ([WizData]::StampText("A|1|2`r`nB|missing|", 'x', 'y') -ceq "A|1|2`r`nB|missing|`r`nhelper|2`r`n") 'StampText: a given stamp as it is, plus helper|2'
+Check ([WizData]::StampText('', "$env:TEMP\nope_$PID\Root.wad", "$env:TEMP\nope_$PID\_Shared-WorldData.wad") -ceq "Root.wad|missing|`r`n_Shared-WorldData.wad|missing|`r`nhelper|2`r`n") 'StampText: no stamp given, the helper stamps the wads'
 Check ([WizData]::ParseDuration('16d0h0m') -eq 1382400 -and [WizData]::ParseDuration('1d12h0s') -eq 129600 -and [WizData]::ParseDuration('5m') -eq 300 -and [WizData]::ParseDuration('x') -eq -1) 'ParseDuration'
 
 # --- ocr on the saved pet window capture (gitignored, so skipped on other PCs)
@@ -102,6 +102,39 @@ if ((Test-Path $kiosk) -and (Test-Path $own)) {
     $m = Ocr $own 'a:437,423,235,20:ink;b:100,286,10,10:ink'
     Check ("$($m['a']),$($m['b'])" -eq '86 595 0 0,0 0 0 0') "ink on the own-pets window, and an empty region ($($m['a']),$($m['b']))"
 } else { Write-Output 'SKIP ink: hatch captures not found' }
+
+# _RL_NormGlyph and _RL_Digits (src\ReadLogic.au3) ported, to check the font digits against a HUD capture.
+function NormGlyph([string[]]$rows) {
+    $iy = @(for ($y = 0; $y -lt $rows.Count; $y++) { if ($rows[$y].Contains('1')) { $y } })
+    if ($iy.Count -eq 0) { return '' }
+    $y0 = $iy[0]; $h = $iy[-1] - $y0 + 1
+    $x0 = ($rows | Where-Object { $_.Contains('1') } | ForEach-Object { $_.IndexOf('1') } | Measure-Object -Minimum).Minimum
+    $x1 = ($rows | ForEach-Object { $_.LastIndexOf('1') } | Measure-Object -Maximum).Maximum
+    $w = $x1 - $x0 + 1
+    $nw = [Math]::Min(16, [Math]::Max(1, [Math]::Floor($w * 16 / $h + 0.5))); $off = [Math]::Floor((16 - $nw) / 2)
+    -join @(for ($y = 0; $y -lt 16; $y++) {
+        $r = $rows[$y0 + [Math]::Floor(($y + 0.5) * $h / 16)]
+        for ($x = 0; $x -lt 16; $x++) { if ($x -lt $off -or $x -ge $off + $nw) { '0' } else { $r[$x0 + [int][Math]::Floor(($x - $off + 0.5) * $w / $nw)] } }
+    })
+}
+function Digits([string[]]$rows, $masks) {
+    $norm = @{}; foreach ($k in $masks.Keys) { $norm[$k] = NormGlyph ($masks[$k] -split '\|') }
+    $out = ''; $x0 = -1; $script:digitScores = @()
+    for ($x = 0; $x -le $rows[0].Length; $x++) {
+        $col = $x -lt $rows[0].Length -and @($rows | Where-Object { $_[$x] -eq '1' }).Count -gt 0
+        if ($col -and $x0 -lt 0) { $x0 = $x }
+        if ($col -or $x0 -lt 0) { continue }
+        $g = @($rows | ForEach-Object { $_.Substring($x0, $x - $x0) }); $x0 = -1
+        $iy = @(for ($y = 0; $y -lt $g.Count; $y++) { if ($g[$y].Contains('1')) { $y } })
+        if ((($g -join '') -replace '0', '').Length -lt 15 -or $iy[-1] - $iy[0] + 1 -lt 11) { continue }
+        $n = NormGlyph $g
+        $sc = @(foreach ($k in $norm.Keys) { $d = 0; for ($i = 0; $i -lt 256; $i++) { if ($n[$i] -ne $norm[$k][$i]) { $d++ } }; [pscustomobject]@{ K = $k; D = $d } }) | Sort-Object D
+        $script:digitScores += "$($sc[0].K):$($sc[0].D)/$($sc[1].D)"
+        if ($sc[0].D -gt 40 -or $sc[1].D - $sc[0].D -lt 12) { return '' }
+        $out += $sc[0].K
+    }
+    $out
+}
 
 # --- real install
 $game = 'C:\ProgramData\KingsIsle Entertainment\Wizard101'
@@ -177,6 +210,20 @@ try {
     $lv = @(Rows 'levels.tsv')
     Check ($lv.Count -eq 7 -and $lv[0].index -eq '1' -and $lv[0].name -eq 'Baby' -and $lv[0].xp -eq '125') 'levels.tsv: 7 levels, Baby needs 125'
 
+    $dg = @(Rows 'digits.tsv')
+    Check ($dg.Count -eq 10 -and ($dg.digit -join '') -eq '0123456789' -and @($dg | Where-Object { $_.rows -notmatch '^[01]+(\|[01]+)*$' -or $_.rows -notmatch '1' }).Count -eq 0) "digits.tsv: digits 0-9 as 0/1 rows ($($dg.Count) rows)"
+    # The energy number on the saved HUD capture (gitignored) against the font digits, by the _RL_Digits rules
+    $hud = Join-Path $root '.superpowers\captures\game.png'
+    if ((Test-Path $hud) -and $dg.Count -eq 10) {
+        Add-Type -AssemblyName System.Drawing
+        $bm = New-Object Drawing.Bitmap $hud
+        $box = @(for ($y = 545; $y -le 561; $y++) { -join @(for ($x = 46; $x -le 88; $x++) { $c = $bm.GetPixel($x, $y); if ($c.R -gt 170 -and $c.G -gt 150 -and $c.B -lt 110) { '1' } else { '0' } }) })
+        $bm.Dispose()
+        $masks = @{}; foreach ($d in $dg) { $masks[$d.digit] = $d.rows }
+        $got = Digits $box $masks
+        Check ($got -eq '13') "energy globe on game.png reads 13 (got '$got'; $script:digitScores)"
+    } else { Write-Output 'SKIP energy globe: .superpowers\captures\game.png not found' }
+
     $png = Join-Path $out 'icons\Art_Pet_Strength.png'
     $ok = $false
     if (Test-Path $png) { Add-Type -AssemblyName System.Drawing; $img = [Drawing.Image]::FromFile($png); $ok = $img.Width -gt 0 -and $img.Height -gt 0; $img.Dispose() }
@@ -205,17 +252,17 @@ try {
     } else { Write-Output 'SKIP badges: hatch captures not found' }
 
     $stampLines = [IO.File]::ReadAllLines((Join-Path $out 'stamp.txt'))
-    Check ($stampLines[-1] -eq 'helper|1') 'stamp.txt ends with helper|1'
+    Check ($stampLines[-1] -eq 'helper|2') 'stamp.txt ends with helper|2'
     Check ($stampLines[0] -match '^Root\.wad\|\d+\|\d{14}$' -and $stampLines[1] -match '^_Shared-WorldData\.wad\|') 'stamp.txt wad lines'
     Check (-not (Test-Path (Join-Path $out '*.tmp'))) 'no .tmp files left'
 
     # Wiz Pal passes its own stamp (AutoIt's FileGetTime, which can differ from .NET's by an hour across DST): it is
-    # written as given, plus helper|1
+    # written as given, plus helper|2
     $given = "Root.wad|5|20260610083336`r`n_Shared-WorldData.wad|missing|"
     $out2 = Join-Path $env:TEMP "wizpal_cache2_$PID"
     & powershell -NoProfile -ExecutionPolicy Bypass -File $helper build -Game $game -Out $out2 -Stamp $given 2>&1 | Out-Null
     $got = if (Test-Path "$out2\stamp.txt") { [IO.File]::ReadAllText("$out2\stamp.txt") } else { '' }
-    Check ($LASTEXITCODE -eq 0 -and $got -ceq "$given`r`nhelper|1`r`n") "a passed stamp is written verbatim ($($got -replace "`r`n", ' / '))"
+    Check ($LASTEXITCODE -eq 0 -and $got -ceq "$given`r`nhelper|2`r`n") "a passed stamp is written verbatim ($($got -replace "`r`n", ' / '))"
     Remove-Item $out2 -Recurse -Force -ErrorAction SilentlyContinue
 
     # A missing install fails with exit 1 and error.txt

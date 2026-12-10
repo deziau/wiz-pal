@@ -157,21 +157,60 @@ Func _RL_Glyphs($aRows)
 	Return $out
 EndFunc
 
-; Digit string from glyphs matched to $mMasks (Map: digit -> glyph string), or "" if any glyph has no unique match.
-; A match: same width and height, at most 10% of pixels different, strictly closer than every other mask.
+; A glyph (0/1 rows joined with "|") trimmed to its ink, scaled to 16 rows by nearest neighbour with its width in
+; proportion (Int(w*16/h + 0.5), 1..16) and centred in 16 columns: a 256-char 0/1 string, row by row. "" for no ink.
+; Font digits and screen glyphs both go through this, so a digit matches whatever size the game draws it.
+Func _RL_NormGlyph($sGlyph)
+	Local $aR = StringSplit($sGlyph, "|", 2), $y0 = -1, $y1 = -1, $x0 = 1000000, $x1 = -1
+	For $y = 0 To UBound($aR) - 1
+		Local $iL = StringInStr($aR[$y], "1")
+		If $iL = 0 Then ContinueLoop
+		If $y0 < 0 Then $y0 = $y
+		$y1 = $y
+		If $iL - 1 < $x0 Then $x0 = $iL - 1
+		Local $iR = StringInStr($aR[$y], "1", 0, -1) - 1
+		If $iR > $x1 Then $x1 = $iR
+	Next
+	If $y0 < 0 Then Return ""
+	Local $h = $y1 - $y0 + 1, $w = $x1 - $x0 + 1, $nw = Int($w * 16 / $h + 0.5)
+	If $nw < 1 Then $nw = 1
+	If $nw > 16 Then $nw = 16
+	Local $iOff = Int((16 - $nw) / 2), $s = ""
+	For $y = 0 To 15
+		Local $sRow = $aR[$y0 + Int(($y + 0.5) * $h / 16)]
+		For $x = 0 To 15
+			$s &= ($x < $iOff Or $x >= $iOff + $nw) ? "0" : StringMid($sRow, $x0 + Int(($x - $iOff + 0.5) * $w / $nw) + 1, 1)
+		Next
+	Next
+	Return $s
+EndFunc
+
+; Digit string from the glyphs in $aRows matched to $mMasks (Map: digit -> glyph string, any size), or "".
+; Glyphs with fewer than 15 ink pixels or under 11 rows of ink are dropped first (stray pixels of the globe's frame).
+; Each remaining glyph and every mask go through _RL_NormGlyph; a glyph matches the nearest mask when that is at most
+; 40 of 256 pixels away and every other mask at least 12 further. One glyph without a match fails the whole read.
 Func _RL_Digits($aRows, $mMasks)
-	Local $aG = _RL_Glyphs($aRows)
-	If UBound($aG) = 0 Then Return ""
+	Local $mNorm[]
+	For $k In MapKeys($mMasks)
+		Local $sM = _RL_NormGlyph($mMasks[$k])
+		If $sM <> "" Then $mNorm[$k] = StringSplit($sM, "", 2)
+	Next
 	Local $sOut = ""
-	For $g In $aG
-		Local $iPix = StringLen(StringReplace($g, "|", ""))
-		Local $iBest = 1000000, $iSecond = 1000000, $sKey = ""
-		For $k In MapKeys($mMasks)
-			Local $m = $mMasks[$k]
-			If StringLen($m) <> StringLen($g) Or StringInStr($m, "|") <> StringInStr($g, "|") Then ContinueLoop
-			Local $d = 0
-			For $i = 1 To StringLen($g)
-				If StringMid($g, $i, 1) <> StringMid($m, $i, 1) Then $d += 1
+	For $g In _RL_Glyphs($aRows)
+		StringReplace($g, "1", "1")
+		If @extended < 15 Then ContinueLoop
+		Local $sN = _RL_NormGlyph($g), $aR = StringSplit($g, "|", 2), $y0 = -1, $y1 = -1
+		For $y = 0 To UBound($aR) - 1
+			If Not StringInStr($aR[$y], "1") Then ContinueLoop
+			If $y0 < 0 Then $y0 = $y
+			$y1 = $y
+		Next
+		If $y1 - $y0 + 1 < 11 Then ContinueLoop
+		Local $aN = StringSplit($sN, "", 2), $iBest = 1000000, $iSecond = 1000000, $sKey = ""
+		For $k In MapKeys($mNorm)
+			Local $aM = $mNorm[$k], $d = 0
+			For $i = 0 To 255
+				If $aN[$i] <> $aM[$i] Then $d += 1
 			Next
 			If $d < $iBest Then
 				$iSecond = $iBest
@@ -181,7 +220,7 @@ Func _RL_Digits($aRows, $mMasks)
 				$iSecond = $d
 			EndIf
 		Next
-		If $sKey = "" Or $iBest * 10 > $iPix Or $iBest >= $iSecond Then Return ""
+		If $sKey = "" Or $iBest > 40 Or $iSecond - $iBest < 12 Then Return ""
 		$sOut &= $sKey
 	Next
 	Return $sOut

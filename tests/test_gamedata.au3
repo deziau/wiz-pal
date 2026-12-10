@@ -62,6 +62,17 @@ DirCopy($sFix, $sSib, 1)
 FileWriteLine($sSib & "\pets.tsv", "Rain Gnome (2)" & @TAB & "Y" & @TAB & "9" & @TAB & "0" & @TAB & "Ice" & @TAB & "Egg" & @TAB & "5m" & @TAB & @TAB)
 _Assert(_GD_Load($sSib) And IsMap(_GD_Pet("Rain Gnome (2)")) And Not _GD_SiblingDiffers("Rain Gnome") And Not _GD_SiblingDiffers("Rain Gnome (2)"), "same-valued sibling -> no note")
 
+; digits.tsv is optional: absent -> loads, no digits; present -> one entry per digit (synthetic rows, not the game font)
+_Assert(_GD_Load($sFix) And UBound(MapKeys(_GD_Digits())) = 0, "no digits.tsv -> loads with no digits")
+Local $sDig = $sTmp & "\dig"
+DirCopy($sFix, $sDig, 1)
+Local $sRows = "digit" & @TAB & "rows" & @CRLF
+For $i = 0 To 9
+	$sRows &= $i & @TAB & "1" & StringLeft("000000000", $i) & "|1" & @CRLF
+Next
+FileWrite($sDig & "\digits.tsv", $sRows)
+_Assert(_GD_Load($sDig) And UBound(MapKeys(_GD_Digits())) = 10 And (_GD_Digits())["7"] = "10000000|1", "digits.tsv -> 10 digits")
+
 ; install finder
 Local $sRoot = $sTmp & "\game"
 DirCreate($sRoot & "\Bin")
@@ -77,9 +88,12 @@ _Assert(_GD_IsStale($sCache, $sRoot), "no stamp -> stale")
 Local $sStamp = _GD_StampFor($sRoot)
 _Assert(StringInStr($sStamp, "Root.wad|5|") = 1 And StringInStr($sStamp, "_Shared-WorldData.wad|missing|"), "stamp format: " & $sStamp)
 FileWrite($sCache & "\stamp.txt", $sStamp & @CRLF & "helper|1" & @CRLF)
+_Assert(_GD_IsStale($sCache, $sRoot), "an older helper's stamp (helper|1, no digits.tsv) -> stale")
+FileDelete($sCache & "\stamp.txt")
+FileWrite($sCache & "\stamp.txt", $sStamp & @CRLF & "helper|2" & @CRLF)
 _Assert(Not _GD_IsStale($sCache, $sRoot), "matching stamp -> fresh")
 FileDelete($sCache & "\stamp.txt")
-FileWrite($sCache & "\stamp.txt", StringReplace($sStamp & @CRLF & "helper|1", @CRLF, @LF))
+FileWrite($sCache & "\stamp.txt", StringReplace($sStamp & @CRLF & "helper|2", @CRLF, @LF))
 _Assert(Not _GD_IsStale($sCache, $sRoot), "LF line endings tolerated")
 FileDelete($sRoot & "\Data\GameData\Root.wad")
 FileWrite($sRoot & "\Data\GameData\Root.wad", "123456789")

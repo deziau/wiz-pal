@@ -1,10 +1,12 @@
 #include-once
-; Pet tools screens: signature pixels and OCR regions for the in-game pet windows, and the client capture.
+; Pet tools screens: signature pixels and OCR regions for the in-game pet windows, the client capture and the energy globe.
 ; Everything is in game-client coordinates (800x600). Only looks at the screen: never sends keys or clicks.
+#include <GDIPlus.au3>
 #include <ScreenCapture.au3>
 #include <WinAPIConv.au3>
 #include "RunLogic.au3"
 #include "ReadLogic.au3"
+#include "GameData.au3"
 
 Global $g_aPSSig[0][5] ; [window, x, y, colour, tolerance]
 Global $g_mPSHits[], $g_mPSLast[] ; per window: consecutive matches, and when it was last checked
@@ -84,6 +86,51 @@ Func _PS_Capture($sPng)
 	If Not IsArray($a) Then Return False
 	FileDelete($sPng)
 	Return _ScreenCapture_Capture($sPng, $a[0], $a[1], $a[0] + 799, $a[1] + 599, False) And FileExists($sPng)
+EndFunc
+
+; Energy on the HUD globe, 0..999, or -1. Reads only when the game is the foreground window (a window over the globe
+; gives garbage) at 800x600 and _GD_Digits() has all ten font digits. One screen capture of the number's box per read,
+; two reads ~250 ms apart that must agree. Never sends input.
+Func _PS_ReadEnergy()
+	Local $mD = _GD_Digits(), $sFirst = ""
+	For $i = 0 To 9
+		If Not MapExists($mD, String($i)) Then Return -1
+	Next
+	For $iTry = 0 To 1
+		If $iTry Then Sleep(250)
+		If Not WinActive($PD_GAME_WINDOW) Then Return -1
+		Local $a = _PS_GameClientOrigin()
+		If Not IsArray($a) Then Return -1
+		; the number sits at about x 55..73, y 546..560 with two digits; three stay inside the box
+		Local $hBmp = _ScreenCapture_Capture("", $a[0] + 46, $a[1] + 545, $a[0] + 88, $a[1] + 561, False)
+		If Not $hBmp Then Return -1
+		Local $hImg = _GDIPlus_BitmapCreateFromHBITMAP($hBmp)
+		_WinAPI_DeleteObject($hBmp)
+		Local $s = _RL_Digits(_PS_YellowRows($hImg, 0, 0, 43, 17), $mD)
+		_GDIPlus_BitmapDispose($hImg)
+		If $s = "" Or ($iTry And $s <> $sFirst) Then Return -1
+		$sFirst = $s
+	Next
+	Return Int($sFirst)
+EndFunc
+
+; 0/1 rows of a box of a GDI+ bitmap: 1 where the pixel is the HUD numbers' yellow (R > 170, G > 150, B < 110).
+Func _PS_YellowRows($hImg, $iX, $iY, $iW, $iH)
+	Local $aRows[$iH]
+	Local $tData = _GDIPlus_BitmapLockBits($hImg, $iX, $iY, $iW, $iH, $GDIP_ILMREAD, $GDIP_PXF32RGB)
+	If @error Or Not IsDllStruct($tData) Then Return $aRows
+	Local $iStride = DllStructGetData($tData, "Stride") / 4
+	Local $tPix = DllStructCreate("dword[" & $iStride * $iH & "]", DllStructGetData($tData, "Scan0"))
+	For $y = 0 To $iH - 1
+		Local $s = ""
+		For $x = 1 To $iW
+			Local $c = DllStructGetData($tPix, 1, $y * $iStride + $x)
+			$s &= (BitAND(BitShift($c, 16), 0xFF) > 170 And BitAND(BitShift($c, 8), 0xFF) > 150 And BitAND($c, 0xFF) < 110) ? "1" : "0"
+		Next
+		$aRows[$y] = $s
+	Next
+	_GDIPlus_BitmapUnlockBits($hImg, $tData)
+	Return $aRows
 EndFunc
 
 ; The six talent rows of the pet window by background, e.g. "TTTT?T" (see _RL_RowKind); "" without a game.

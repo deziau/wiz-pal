@@ -471,11 +471,68 @@ public static class WizData {
         if (!f.Exists) return f.Name + "|missing|";
         return f.Name + "|" + f.Length + "|" + f.LastWriteTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
     }
-    // stamp.txt: the given wad lines as they are (Wiz Pal's clock), else the helper's own, then helper|1.
+    // stamp.txt: the given wad lines as they are (Wiz Pal's clock), else the helper's own, then helper|2 (2: digits.tsv).
     public static string StampText(string given, string rootWad, string sharedWad) {
         string wads = string.IsNullOrEmpty(given) ? StampLine(rootWad) + "\r\n" + StampLine(sharedWad) : given;
-        return wads + "\r\nhelper|1\r\n";
+        return wads + "\r\nhelper|2\r\n";
     }
+
+    // The digits 0-9 (glyph IDs 48-57) of WizardFancy, the font of the HUD's health, mana and energy numbers: alpha > 128
+    // as 0/1 rows trimmed to the ink, joined with "|", unscaled (Wiz Pal scales them). Pages are DDS_A8: a 128-byte
+    // header, then Width*Height alpha bytes. null, with a log line, when the font isn't there as expected.
+    public static List<string[]> FontDigits(FileStream fs, Dictionary<string, WadEntry> wad, TextWriter log) {
+        try {
+            WadEntry e;
+            if (!wad.TryGetValue("Fonts/WizardFancy.xml", out e)) throw new BuildError("Fonts/WizardFancy.xml not found");
+            string xml = Encoding.UTF8.GetString(Read(fs, e));
+            var pages = System.Text.RegularExpressions.Regex.Matches(xml, @"<Page\b[^>]*>");
+            var px = new Dictionary<int, byte[]>();
+            var rows = new string[10];
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(xml, @"<Glyph\b[^>]*>")) {
+                int d = AttrInt(m.Value, "ID") - 48, page = AttrInt(m.Value, "Page");
+                if (d < 0 || d > 9 || rows[d] != null) continue;
+                if (page < 0 || page >= pages.Count) throw new BuildError("digit " + d + " is on a page that isn't listed");
+                string pt = pages[page].Value;
+                int w = AttrInt(pt, "Width"), h = AttrInt(pt, "Height");
+                byte[] b;
+                if (!px.TryGetValue(page, out b)) {
+                    WadEntry pe;
+                    if (!wad.TryGetValue("Fonts/" + Attr(pt, "FileName"), out pe)) throw new BuildError("font page " + Attr(pt, "FileName") + " not found");
+                    b = Read(fs, pe);
+                    if (w <= 0 || h <= 0 || b.Length < 128 + w * h || BitConverter.ToInt32(b, 12) != h || BitConverter.ToInt32(b, 16) != w || BitConverter.ToInt32(b, 88) != 8)
+                        throw new BuildError("font page " + page + " isn't an 8-bit " + w + "x" + h + " DDS");
+                    px[page] = b;
+                }
+                int l = Math.Max(0, AttrInt(m.Value, "Left")), r = Math.Min(w - 1, AttrInt(m.Value, "Right"));
+                int t = Math.Max(0, AttrInt(m.Value, "Top")), bo = Math.Min(h - 1, AttrInt(m.Value, "Bottom"));
+                int x0 = int.MaxValue, x1 = -1, y0 = int.MaxValue, y1 = -1;
+                for (int y = t; y <= bo; y++)
+                    for (int x = l; x <= r; x++)
+                        if (b[128 + y * w + x] > 128) { x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
+                if (x1 < 0) throw new BuildError("digit " + d + " has no ink");
+                var sb = new StringBuilder();
+                for (int y = y0; y <= y1; y++) {
+                    if (y > y0) sb.Append('|');
+                    for (int x = x0; x <= x1; x++) sb.Append(b[128 + y * w + x] > 128 ? '1' : '0');
+                }
+                rows[d] = sb.ToString();
+            }
+            var list = new List<string[]>();
+            for (int i = 0; i < 10; i++) {
+                if (rows[i] == null) throw new BuildError("digit " + i + " isn't in the font");
+                list.Add(new[] { i.ToString(), rows[i] });
+            }
+            return list;
+        } catch (Exception ex) {
+            log.WriteLine("digits: " + ex.Message + "; no digits.tsv, so the energy is typed");
+            return null;
+        }
+    }
+    static string Attr(string tag, string name) {
+        var m = System.Text.RegularExpressions.Regex.Match(tag, @"\b" + name + "=\"([^\"]*)\"");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+    static int AttrInt(string tag, string name) { int v; return int.TryParse(Attr(tag, name), out v) ? v : -1; }
 
     // ---------- build
     public static void Build(string game, string outDir, string lang, TextWriter log, string stampGiven = null) {
@@ -629,6 +686,10 @@ public static class WizData {
             log.WriteLine("talents.tsv: " + WriteTsv(outDir, "talents.tsv", "name,template,effect,stat1,stat2,stat3,mod,kind,school,perpoint,unit", talRows) + " rows");
             log.WriteLine("plants.tsv: " + WriteTsv(outDir, "plants.tsv", "plant,stage,seconds", plantRows) + " rows");
             log.WriteLine("levels.tsv: " + WriteTsv(outDir, "levels.tsv", "index,name,xp", levelRows) + " rows");
+            // Not fatal: without the font Wiz Pal asks for the energy instead of reading the globe.
+            var digits = FontDigits(fs, wad, log);
+            if (digits == null) File.Delete(Path.Combine(outDir, "digits.tsv"));
+            else log.WriteLine("digits.tsv: " + WriteTsv(outDir, "digits.tsv", "digit,rows", digits) + " rows");
         }
 
         // Icons: search _Shared-WorldData.wad, then Root.wad; when a name is in several places take the largest.

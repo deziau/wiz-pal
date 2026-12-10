@@ -1,7 +1,8 @@
 #include-once
 ; Wiz Pal timers strip: the next three timers as chips along the bottom of every tab, the "+" menu (energy, egg,
-; plants, custom), the small picker popups, tray notifications and the ini [Timers] section (written only here).
-; Included by PetTools.au3 after its globals; uses its _PT_ helpers. Never reads the screen or sends input to the game.
+; plants, custom), the small picker popups, tray notifications and the ini [Timers] and [Energy] sections (written only
+; here). Included by PetTools.au3 after its globals; uses its _PT_ helpers. Reads the screen only for the energy globe
+; (_PS_ReadEnergy), while idle; never sends input to the game.
 #include <GUIConstantsEx.au3>
 #include <ButtonConstants.au3>
 #include <ComboConstants.au3>
@@ -13,8 +14,10 @@
 #include <WinAPISysWin.au3>
 #include "TimerLogic.au3"
 #include "GameData.au3"
+#include "PetScreens.au3"
 
-Global Const $PS2_ENERGY_TICK = 600 ; seconds per energy point (the game's m_energyTick default); estimates say "about"
+Global Const $PS2_ENERGY_TICK = 600 ; seconds per energy point (the game's m_energyTick default) until [Energy] Tick is learned; estimates say "about"
+Global Const $PS2_ENERGY_EVERY = 300 ; seconds between globe reads while an energy timer runs
 Global Const $PS2_SS_ENDELLIPSIS = 0x4000
 Global Const $PS2_KINDS[4] = ["energy", "egg", "plant", "custom"]
 Global Const $PS2_ICONS[4] = ["Art_Energy", "Art_Inspect_EggHatch", "Icon_Gardening", "Icon_Timer_Med"]
@@ -22,6 +25,7 @@ Global $g_aPS2T[0][4] ; sorted by due time; see TimerLogic.au3 for the columns
 Global $g_iPS2Seen = 0, $g_iPS2Saved = 0 ; when the strip last looked (ini [TimersSeen] Last), and when that was last written
 Global $g_aidPS2Bg[3], $g_aidPS2Pic[3], $g_aidPS2Txt[3], $g_sPS2Shown = "-"
 Global $g_idPS2Plus, $g_idPS2Hint, $g_iPS2Busy = -1
+Global $g_iPS2ETry = 0, $g_iPS2ESeen = 0 ; last periodic globe read tried, last globe read that worked (this session)
 Global $g_sPS2Ini = @ScriptDir & "\WizPal.ini" ; = $PD_INI, which WizPal.au3 declares after its includes (Au3Check would warn)
 
 ; Builds the strip, loads [Timers] and reports timers that came due while the app was closed. Returns the strip window.
@@ -56,9 +60,20 @@ Func _PS2_Init()
 	Return $h
 EndFunc
 
-; Called every second from _PT_Tick, also during a dance run: no screen reading, no focus changes.
+; Called every second from _PT_Tick, also during a dance run: no focus changes. While idle and an energy timer runs,
+; reads the globe every $PS2_ENERGY_EVERY seconds; a failed read changes nothing and logs nothing.
 Func _PS2_Tick()
-	_PS2_Announce(_TMR_Now())
+	Local $iNow = _TMR_Now()
+	_PS2_Announce($iNow)
+	If $g_bRunning Or $g_bStartRequested Or $iNow - $g_iPS2ETry < $PS2_ENERGY_EVERY Then Return
+	For $r = 0 To UBound($g_aPS2T) - 1
+		If $g_aPS2T[$r][0] <> "energy" Then ContinueLoop
+		$g_iPS2ETry = $iNow
+		Local $n = _PS_ReadEnergy()
+		If $n < 0 Then Return
+		_PS2_EnergyLearn($iNow, $n)
+		Return _PS2_EnergyMove($iNow, $n)
+	Next
 EndFunc
 
 ; Announces each timer once, when it crosses its due time (across restarts too: [TimersSeen] Last). Writes Last after
@@ -264,22 +279,87 @@ EndFunc
 
 ; ---- the four kinds ----
 
-; Typed for now (reading the globe comes later). Max is asked once and kept in [Energy] Max.
+; "+ -> Energy" and the chip's "Read again". Reads the globe while idle (_PS_ReadEnergy: the game in front); a failed
+; read asks for the number. Max is asked once (or when the energy is above it) and kept in [Energy] Max.
 Func _PS2_AskEnergy()
-	Local $sCur = _PS2_AskText("Energy", "Energy now (the number on the globe):")
-	If $sCur = "" Then Return
-	If Not StringRegExp($sCur, "^\d{1,3}$") Then Return _PT_Status("Energy must be a number.")
+	Local $iNow = _TMR_Now(), $iCur = ($g_bRunning Or $g_bStartRequested) ? -1 : _PS_ReadEnergy(), $bRead = ($iCur >= 0)
+	If $bRead Then
+		_PS2_EnergyLearn($iNow, $iCur)
+	Else
+		Local $sCur = _PS2_AskText("Energy", "Energy now (the number on the globe):")
+		If $sCur = "" Then Return
+		If Not StringRegExp($sCur, "^\d{1,3}$") Then Return _PT_Status("Energy must be a number.")
+		$iCur = Int($sCur)
+	EndIf
 	Local $iMax = Int(IniRead($g_sPS2Ini, "Energy", "Max", "0"))
-	If $iMax < 1 Or Int($sCur) > $iMax Then
-		Local $sMax = _PS2_AskText("Energy", "Your max energy:")
+	If $iMax < 1 Or $iCur > $iMax Then
+		Local $sMax = _PS2_AskText("Energy", ($bRead ? "Energy now: " & $iCur & ". " : "") & "Your max energy:")
 		If $sMax = "" Then Return
 		If Not StringRegExp($sMax, "^\d{1,3}$") Or Int($sMax) < 1 Then Return _PT_Status("Max energy must be a number.")
 		$iMax = Int($sMax)
 		IniWrite($g_sPS2Ini, "Energy", "Max", $iMax)
 	EndIf
-	If Int($sCur) > $iMax Then Return _PT_Status("Energy now can't be more than the max.")
+	If $iCur > $iMax Then Return _PT_Status("Energy now can't be more than the max.")
+	Local $iTick = _PS2_EnergyTick(), $iFlag = @extended, $iDue = _TMR_EnergyFull($iNow, $iCur, $iMax, $iTick)
 	_PS2_Remove(-1, "energy") ; one energy timer at a time
-	_PS2_Add("energy", "Energy full (" & $iMax & ")", _TMR_EnergyFull(_TMR_Now(), Int($sCur), $iMax, $PS2_ENERGY_TICK), 1)
+	_PS2_Add("energy", "Energy full (" & $iMax & ")", $iDue, $iFlag)
+	If Not $bRead Then Return
+	Local $sWhen = _TMR_Wording($iNow, $iDue), $sAbout = $iFlag ? "about " : ""
+	If $sWhen = "ready" Then
+		$sWhen = "full now"
+	Else
+		$sWhen = (StringRight($sWhen, 4) = " min" ? "full in " : "full at ") & $sAbout & $sWhen
+	EndIf
+	_PT_Status("Energy " & $iCur & " now; " & $sWhen)
+EndFunc
+
+; Seconds per energy point: [Energy] Tick once learned (@extended 0: exact), else $PS2_ENERGY_TICK (@extended 1: about).
+Func _PS2_EnergyTick()
+	Local $i = Int(IniRead($g_sPS2Ini, "Energy", "Tick", "0"))
+	If $i >= 1 Then Return SetExtended(0, $i)
+	Return SetExtended(1, $PS2_ENERGY_TICK)
+EndFunc
+
+; A globe reading $n at $iNow feeds the learners (_TMR_EnergyLearn) from the anchor reading [Energy] LastN, LastT.
+; Readings form a chain while each comes at most 660 s after the last (this session): across a gap or a restart the
+; energy may have been spent unseen, so the anchor restarts at this reading and nothing is learned.
+Func _PS2_EnergyLearn($iNow, $n)
+	Local $iLastN = Int(IniRead($g_sPS2Ini, "Energy", "LastN", "-1")), $iLastT = Int(IniRead($g_sPS2Ini, "Energy", "LastT", "0"))
+	If $g_iPS2ESeen = 0 Or $iNow - $g_iPS2ESeen > 660 Or $iLastT <= 0 Or $iLastT > $iNow Then $iLastN = -1
+	$g_iPS2ESeen = $iNow
+	Local $iMax = Int(IniRead($g_sPS2Ini, "Energy", "Max", "0")), $iTick = _PS2_EnergyTick(), $bAbout = @extended
+	Local $a = _TMR_EnergyLearn($iLastT, $iLastN, $iNow, $n, $iMax, $iTick)
+	If $a[0] >= 1 And $a[0] <> $iMax Then
+		IniWrite($g_sPS2Ini, "Energy", "Max", $a[0])
+		_PD_Log("Max energy learned from the globe: " & $a[0] & ".")
+	EndIf
+	If $a[1] >= 1 And ($bAbout Or $a[1] <> $iTick) Then
+		IniWrite($g_sPS2Ini, "Energy", "Tick", $a[1])
+		_PD_Log("Energy refill learned from the globe: " & $a[1] & " s a point.")
+	EndIf
+	If Not $a[2] Then Return
+	IniWrite($g_sPS2Ini, "Energy", "LastN", $n)
+	IniWrite($g_sPS2Ini, "Energy", "LastT", $iNow)
+EndFunc
+
+; A periodic reading moves the energy timer: due from the reading and the tick, label from [Energy] Max. Quiet (no
+; log line); announced here only when the reading makes it due and it wasn't yet.
+Func _PS2_EnergyMove($iNow, $n)
+	Local $iMax = Int(IniRead($g_sPS2Ini, "Energy", "Max", "0"))
+	If $iMax < 1 Then Return
+	Local $iTick = _PS2_EnergyTick(), $iFlag = @extended, $iDue = _TMR_EnergyFull($iNow, $n, $iMax, $iTick)
+	Local $sLabel = "Energy full (" & $iMax & ")"
+	For $r = 0 To UBound($g_aPS2T) - 1
+		If $g_aPS2T[$r][0] <> "energy" Then ContinueLoop
+		Local $bWasDue = $g_aPS2T[$r][2] <= $g_iPS2Seen
+		$g_aPS2T[$r][1] = $sLabel
+		$g_aPS2T[$r][2] = $iDue
+		$g_aPS2T[$r][3] = $iFlag
+		$g_aPS2T = _TMR_Sort($g_aPS2T)
+		_TMR_Save($g_sPS2Ini, $g_aPS2T)
+		If $iDue <= $g_iPS2Seen And Not $bWasDue Then _PS2_Notify("energy", $sLabel, $iFlag)
+		Return _PS2_Draw($iNow)
+	Next
 EndFunc
 
 Func _PS2_AddEgg()

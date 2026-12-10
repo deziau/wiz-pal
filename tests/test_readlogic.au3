@@ -82,14 +82,42 @@ Local $aImg[5] = ["010" & "0" & "111", "110" & "0" & "001", "010" & "0" & "011",
 Local $aG = _RL_Glyphs($aImg)
 _Assert(UBound($aG) = 2, "two glyphs")
 _Assert($aG[0] = "010|110|010|010|111" And $aG[1] = "111|001|011|001|111", "glyph strings")
+; NormGlyph: trimmed to the ink, 16 rows, width in proportion, centred in 16 columns
+Local $sN = _RL_NormGlyph("0000|0110|0110|0110|0110|0000")
+_Assert(StringLen($sN) = 256 And StringLeft($sN, 16) = "0000111111110000" And StringLen(StringReplace($sN, "0", "")) = 128, "NormGlyph: a 2x4 block becomes an 8x16 bar, centred: " & StringLeft($sN, 16))
+_Assert(_RL_NormGlyph("000|000") = "", "NormGlyph: no ink")
+_Assert(StringLeft(_RL_NormGlyph("1|1|1"), 16) = "0000011111000000" And StringLeft(_RL_NormGlyph("1111|0000"), 16) = "1111111111111111", "NormGlyph: width 16/3 rounds to 5; a wide glyph clamps to 16")
+$sN = _RL_NormGlyph("10|01")
+_Assert(StringMid($sN, 1, 16) = "1111111100000000" And StringMid($sN, 241, 16) = "0000000011111111", "NormGlyph: nearest-neighbour sampling of a 2x2 diagonal")
+; Synthetic 12-row digits (not the game font): "1", "3", "0"
+Local $a1[12] = ["00011000", "00111000", "01111000", "00011000", "00011000", "00011000", "00011000", "00011000", "00011000", "00011000", "00011000", "01111110"]
+Local $a3[12] = ["11111110", "11111111", "00000011", "00000011", "00111110", "00111110", "00000011", "00000011", "00000011", "11000011", "11111111", "01111110"]
+Local $a0[12] = ["00111100", "01111110", "11000011", "11000011", "11000011", "11000011", "11000011", "11000011", "11000011", "11000011", "01111110", "00111100"]
 Local $mM[]
-$mM["1"] = "010|110|010|010|111"
-$mM["3"] = "111|001|011|001|111"
-_Assert(_RL_Digits($aImg, $mM) = "13", "digits 13")
-Local $aImg2[5] = ["010" & "0" & "111", "110" & "0" & "001", "010" & "0" & "011", "010" & "0" & "001", "111" & "0" & "110"]
-_Assert(_RL_Digits($aImg2, $mM) = "13", "digits one pixel off")
-Local $aImg3[5] = ["101" & "0" & "111", "010" & "0" & "001", "101" & "0" & "011", "010" & "0" & "001", "101" & "0" & "111"]
-_Assert(_RL_Digits($aImg3, $mM) = "", "digits unknown glyph")
+$mM["1"] = _ArrayToString($a1, "|")
+$mM["3"] = _ArrayToString($a3, "|")
+$mM["0"] = _ArrayToString($a0, "|")
+_Assert(_RL_Digits(_T_Side($a1, $a3), $mM) = "13", "digits 13")
+Local $a3b = $a3
+$a3b[5] = "00111100"
+$a3b[11] = "11111110"
+_Assert(_RL_Digits(_T_Side($a1, $a3b), $mM) = "13", "digits a few pixels off")
+_Assert(_RL_Digits(_T_Side(_T_Twice($a1), _T_Twice($a3)), $mM) = "13", "digits drawn at 2x scale match the 1x masks")
+Local $aBlock[12]
+For $i = 0 To 11
+	$aBlock[$i] = "11111111"
+Next
+_Assert(_RL_Digits(_T_Side($a1, $aBlock), $mM) = "", "digits unknown glyph: the whole read fails")
+Local $mAmb = $mM
+$mAmb["8"] = StringReplace($mM["3"], "00111110|00111110", "00111111|00111111")
+_Assert(_RL_Digits(_T_Side($a1, $a3), $mAmb) = "", "digits ambiguous: two masks within 12 of each other give nothing")
+; stray frame pixels (a few pixels, or ink under 11 rows high) are dropped before matching
+Local $aStray = _T_Side($a1, $a3)
+For $i = 0 To 11
+	$aStray[$i] = ($i = 11 ? "1" : "0") & "0" & $aStray[$i] & "0" & ($i >= 2 And $i <= 10 ? "111" : "000")
+Next
+_Assert(_RL_Digits($aStray, $mM) = "13", "digits: a lone pixel and a 9-row blob are dropped")
+_Assert(_RL_Digits($aImg, $mM) = "", "digits: nothing left after dropping small glyphs")
 ; Talent row backgrounds sampled from the pet window capture
 _Assert(_RL_RowKind(0x3D0000) = "T" And _RL_RowKind(0x004308) = "T", "row kind: dark red and dark green rows are learned")
 _Assert(_RL_RowKind(0xB97354) = "?", "row kind: salmon ??? row")
@@ -275,4 +303,27 @@ Func _T_PlainMatch($s, $aNames)
 	Next
 	If $iBest > Int(StringLen($n) / 4) + 1 Or $iSecond - $iBest < 2 Then Return ""
 	Return $sBest
+EndFunc
+
+; Two glyphs (equal row counts, top-aligned) side by side with a blank column between them.
+Func _T_Side($aL, $aR)
+	Local $a[UBound($aL)]
+	For $i = 0 To UBound($aL) - 1
+		$a[$i] = $aL[$i] & "0" & $aR[$i]
+	Next
+	Return $a
+EndFunc
+
+; A glyph at twice the size: each pixel becomes 2x2.
+Func _T_Twice($aG)
+	Local $a[UBound($aG) * 2]
+	For $i = 0 To UBound($aG) - 1
+		Local $s = ""
+		For $c In StringSplit($aG[$i], "", 2)
+			$s &= $c & $c
+		Next
+		$a[2 * $i] = $s
+		$a[2 * $i + 1] = $s
+	Next
+	Return $a
 EndFunc
