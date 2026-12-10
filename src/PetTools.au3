@@ -1,6 +1,7 @@
 #include-once
 ; Wiz Pal pet tools UI: header tabs (Dance, Pet, Hatch), the Pet and Hatch pages laid over the dance panel,
 ; and the game-data cache. Never sends input to the game.
+; Pet tools own the WM_COMMAND handler; add cases to _PT_OnCommand.
 ; Pages are child windows created after every 2.0 control and left below them in z-order, so the Edit1..Edit4
 ; contract with tests/smoke_panel.au3 holds (ClassNN follows z-order). While a page shows, the 2.0 controls under it
 ; are hidden and afterwards exactly the ones that were visible come back. Hiding is the only cover that holds:
@@ -78,6 +79,7 @@ EndFunc
 
 ; Every 2.0 control that starts at or below the page top (the header keeps logo, status and Snap). The snack dot
 ; waits at 0,0 but only shows during a run, and tabs are locked to Dance then.
+; ponytail: snapshot at init; a control 2.0 adds later, or moves into the page area, is not covered.
 Func _PT_DanceControls()
 	Local $a = _WinAPI_EnumChildWindows($g_hGUI, False), $n = 0
 	If Not IsArray($a) Then Return SetError(1, 0, $g_aPTCover)
@@ -226,17 +228,15 @@ Func _PT_Pic($x, $y, $w, $h)
 EndFunc
 
 ; Shows a PNG fitted and centred in the control on a $iBk background, then disposes the GDI+ image.
-; A missing file leaves the control empty.
+; A missing or unreadable file leaves the control empty.
 Func _PT_SetPic($id, $sPath, $iBk = $PD_C_PANEL)
 	Local $bFile = FileExists($sPath)
 	Local $sKey = $sPath & "|" & $iBk & "|" & $bFile
 	If MapExists($g_mPTPicKey, $id) And $g_mPTPicKey[$id] = $sKey Then Return
 	$g_mPTPicKey[$id] = $sKey
-	Local $hBmp = 0
-	If $bFile Then
-		Local $a = $g_mPTPicSize[$id]
-		Local $w = $a[0], $h = $a[1]
-		Local $hImg = _GDIPlus_ImageLoadFromFile($sPath)
+	Local $hBmp = 0, $a = $g_mPTPicSize[$id]
+	Local $w = $a[0], $h = $a[1], $hImg = $bFile ? _GDIPlus_ImageLoadFromFile($sPath) : 0
+	If $hImg Then ; 0 when missing or not a readable image: the control stays empty
 		Local $iw = _GDIPlus_ImageGetWidth($hImg), $ih = _GDIPlus_ImageGetHeight($hImg)
 		Local $f = ($w / $iw < $h / $ih) ? $w / $iw : $h / $ih
 		Local $dw = Round($iw * $f), $dh = Round($ih * $f)
@@ -259,8 +259,11 @@ EndFunc
 ; ---- tabs ----
 
 Func _PT_ShowTab($sTab)
+	; here rather than in _PT_OnTab: a click just before the main loop starts a run must not leave a page up
+	If ($g_bRunning Or $g_bStartRequested) And $sTab <> "dance" Then Return
 	$g_sPTTab = $sTab
 	If $sTab = "dance" Then
+		_WinAPI_SetFocus($g_hGUI) ; out of the page, so keystrokes can't reach the hidden combos
 		GUISetState(@SW_HIDE, $g_hPTPet)
 		GUISetState(@SW_HIDE, $g_hPTHatch)
 		_PT_Cover(False)
@@ -287,7 +290,6 @@ Func _PT_DrawTabs()
 EndFunc
 
 Func _PT_OnTab()
-	If $g_bRunning Then Return
 	For $i = 0 To 2
 		If @GUI_CtrlId = $g_aidPTTab[$i] Or @GUI_CtrlId = $g_aidPTTabPic[$i] Then _PT_ShowTab($PT_TABS[$i])
 	Next
@@ -299,7 +301,7 @@ EndFunc
 Func _PT_HatchSet($iSide, $sSpecies, $sPetName = "", $iWow = -1)
 	$g_asPTPetName[$iSide] = $sPetName
 	ControlSetText($g_hPTHatch, "", GUICtrlGetHandle($g_aidPTCombo[$iSide]), $sSpecies)
-	If $iWow >= 0 Then
+	If IsNumber($iWow) And $iWow >= 0 And $iWow <= 10 Then
 		GUICtrlSetData($g_aidPTWow[$iSide], $iWow)
 		$g_abPTAutoWow[$iSide] = False
 	EndIf
@@ -307,12 +309,12 @@ Func _PT_HatchSet($iSide, $sSpecies, $sPetName = "", $iWow = -1)
 EndFunc
 
 Func _PT_HatchUpdate()
-	Local $aWow[2], $abExcl[2] = [False, False], $asName[2], $mLeft = ""
+	Local $aWow[2], $abExcl[2] = [False, False], $asName[2], $aPet[2]
 	For $i = 0 To 1
 		Local $s = StringStripWS(GUICtrlRead($g_aidPTCombo[$i]), 3)
 		$asName[$i] = $s <> "" ? $s : ($i = 0 ? "Left pet" : "Right pet")
 		Local $m = _GD_Pet($s)
-		If $i = 0 Then $mLeft = $m
+		$aPet[$i] = $m
 		If IsMap($m) Then
 			$aWow[$i] = $m.Wow
 			$abExcl[$i] = $m.Exclusive
@@ -364,7 +366,26 @@ Func _PT_HatchUpdate()
 	For $id In $aTiles
 		_PT_Show($id, $bTiles)
 	Next
-	_PT_Set($g_idPTEgg, (IsMap($mLeft) And $mLeft.Hatch <> "") ? "Egg takes " & $mLeft.Hatch : "")
+	_PT_Set($g_idPTEgg, _PT_EggText($aPet[0], $aPet[1]))
+EndFunc
+
+; Which parent's hatch time applies isn't known: equal times are certain, else remind at the longer ("up to").
+Func _PT_EggText($mL, $mR)
+	If Not IsMap($mL) Or Not IsMap($mR) Then Return ""
+	Local $iL = _TMR_ParseDuration($mL.Hatch), $iR = _TMR_ParseDuration($mR.Hatch)
+	If $iL < 0 Or $iR < 0 Then Return ""
+	Return "Egg takes " & ($iL = $iR ? "" : "up to ") & _PT_DurationText($iL > $iR ? $iL : $iR)
+EndFunc
+
+; 300 -> "5 min", 75600 -> "21 h", 93600 -> "1 d 2 h".
+Func _PT_DurationText($iSec)
+	Local $aUnit[4] = [86400, 3600, 60, 1], $aName[4] = [" d", " h", " min", " s"], $s = ""
+	For $i = 0 To 3
+		Local $n = Int($iSec / $aUnit[$i])
+		$iSec -= $n * $aUnit[$i]
+		If $n > 0 Then $s &= " " & $n & $aName[$i]
+	Next
+	Return $s = "" ? "0 s" : StringTrimLeft($s, 1)
 EndFunc
 
 ; School badge (icon, else the school's name), Wow badge (none for Wow 0 or unknown) and the Exclusive flag.
