@@ -279,7 +279,7 @@ EndFunc
 
 ; ---- the four kinds ----
 
-; "+ -> Energy" and the chip's "Read again". Reads the globe while idle (_PS_ReadEnergy: the game in front); a failed
+; "+ -> Energy" and the chip's "Read again". Reads the globe while idle (_PS_ReadEnergy: nothing covering the globe); a failed
 ; read asks for the number. Max is asked once (or when the energy is above it) and kept in [Energy] Max.
 Func _PS2_AskEnergy()
 	Local $iNow = _TMR_Now(), $iCur = ($g_bRunning Or $g_bStartRequested) ? -1 : _PS_ReadEnergy(), $bRead = ($iCur >= 0)

@@ -2,6 +2,14 @@
 #include <GDIPlus.au3>
 #include "..\src\PetScreens.au3"
 
+; _PS_Shows plumbing, read-only: a one-pixel box is shown by the root window under it, and not by a window that isn't there
+Local $tC = DllStructCreate($tagPOINT)
+DllStructSetData($tC, 1, Int(@DesktopWidth / 2))
+DllStructSetData($tC, 2, Int(@DesktopHeight / 2))
+Local $hUnder = _WinAPI_GetAncestor(_WinAPI_WindowFromPoint($tC), $GA_ROOT)
+_Assert(_PS_Shows($hUnder, Int(@DesktopWidth / 2), Int(@DesktopHeight / 2), Int(@DesktopWidth / 2), Int(@DesktopHeight / 2)), "Shows: the window under a point shows it")
+_Assert(Not _PS_Shows(HWnd(0x7FFFFFF0), 0, 0, @DesktopWidth - 1, @DesktopHeight - 1), "Shows: a window that isn't there shows nothing")
+
 ; The signature rows against the saved captures (gitignored, so skipped on other PCs): a window counts as open only
 ; on its own captures. hatch.png is the kiosk with a talent tooltip over the left stats: it must not count.
 Local $sDir = @ScriptDir & "\..\.superpowers\captures\"

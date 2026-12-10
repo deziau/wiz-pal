@@ -55,7 +55,7 @@ The panel has three tabs: **Dance**, **Pet** and **Hatch**. A timers strip runs 
 
 Press **I hatched it** to add an egg timer. When the two parents' hatch times differ, the timer is labelled "up to". It doesn't predict which talents the baby inherits or which talent a pet learns next: those odds aren't in the game files.
 
-**Timers.** Press **+** to add an Energy, Egg, Plants or Custom timer. When one is due you get a Windows notification from the tray icon. Timers are saved in `WizPal.ini`. Energy is read from the globe when the game is in front (800×600), else Wiz Pal asks for it; while an energy timer runs it rereads the globe every 5 minutes and learns your max energy and how fast it refills.
+**Timers.** Press **+** to add an Energy, Egg, Plants or Custom timer. When one is due you get a Windows notification from the tray icon. Timers are saved in `WizPal.ini`. Energy is read from the globe when nothing covers it (game at 800×600), else Wiz Pal asks for it; while an energy timer runs it rereads the globe every 5 minutes and learns your max energy and how fast it refills.
 
 These tools only look at the screen and read files. They never send keys or clicks.
 
@@ -81,7 +81,7 @@ Wiz Pal is an unofficial fan tool and is not affiliated with or endorsed by King
 - New Hatch tab: body chances, Wow Factor per body, hatches needed for 75/90/99 %, Exclusive warning.
 - The Hatch tab reads the in-game hatch window or Hatch Kiosk: both pets, their Wow badges and talent pools.
 - New timers strip: Energy, Egg, Plants and Custom, with Windows notifications.
-- The Energy timer reads the energy globe (with the game's own font digits) when the game is in front, and asks otherwise.
+- The Energy timer reads the energy globe (with the game's own font digits) when nothing covers it, and asks otherwise.
 - Game data is read from your own install on first start into `WizPal-data`.
 
 **2.0** - Wiz Pal (formerly Pet Dance Pal)

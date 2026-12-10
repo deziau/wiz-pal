@@ -4,6 +4,8 @@
 #include <GDIPlus.au3>
 #include <ScreenCapture.au3>
 #include <WinAPIConv.au3>
+#include <WinAPISysWin.au3>
+#include <APISysConstants.au3>
 #include "RunLogic.au3"
 #include "ReadLogic.au3"
 #include "GameData.au3"
@@ -88,9 +90,9 @@ Func _PS_Capture($sPng)
 	Return _ScreenCapture_Capture($sPng, $a[0], $a[1], $a[0] + 799, $a[1] + 599, False) And FileExists($sPng)
 EndFunc
 
-; Energy on the HUD globe, 0..999, or -1. Reads only when the game is the foreground window (a window over the globe
-; gives garbage) at 800x600 and _GD_Digits() has all ten font digits. One screen capture of the number's box per read,
-; two reads ~250 ms apart that must agree. Never sends input.
+; Energy on the HUD globe, 0..999, or -1. Reads only when the game (800x600, not minimised) itself shows the number's
+; box, in front or not (_PS_Shows: a window over the globe gives garbage), and _GD_Digits() has all ten font digits.
+; One screen capture of the box per read, two reads ~250 ms apart that must agree. Never sends input.
 Func _PS_ReadEnergy()
 	Local $mD = _GD_Digits(), $sFirst = ""
 	For $i = 0 To 9
@@ -98,10 +100,10 @@ Func _PS_ReadEnergy()
 	Next
 	For $iTry = 0 To 1
 		If $iTry Then Sleep(250)
-		If Not WinActive($PD_GAME_WINDOW) Then Return -1
-		Local $a = _PS_GameClientOrigin()
-		If Not IsArray($a) Then Return -1
+		Local $a = _PS_GameClientOrigin(), $hGame = WinGetHandle($PD_GAME_WINDOW)
+		If Not IsArray($a) Or Not $hGame Then Return -1
 		; the number sits at about x 55..73, y 546..560 with two digits; three stay inside the box
+		If Not _PS_Shows($hGame, $a[0] + 46, $a[1] + 545, $a[0] + 88, $a[1] + 561) Then Return -1
 		Local $hBmp = _ScreenCapture_Capture("", $a[0] + 46, $a[1] + 545, $a[0] + 88, $a[1] + 561, False)
 		If Not $hBmp Then Return -1
 		Local $hImg = _GDIPlus_BitmapCreateFromHBITMAP($hBmp)
@@ -112,6 +114,20 @@ Func _PS_ReadEnergy()
 		$sFirst = $s
 	Next
 	Return Int($sFirst)
+EndFunc
+
+; True when window $hGame itself is what the screen shows at the four corners and the centre of the box (screen
+; coordinates, inclusive): each point's window, taken up to its root, is $hGame. False when anything covers them.
+; ponytail: five points, so a small window over just the inside of the box isn't seen; sample more if that happens.
+Func _PS_Shows($hGame, $iL, $iT, $iR, $iB)
+	Local $aX[5] = [$iL, $iR, $iL, $iR, Int(($iL + $iR) / 2)], $aY[5] = [$iT, $iT, $iB, $iB, Int(($iT + $iB) / 2)]
+	Local $tPt = DllStructCreate($tagPOINT)
+	For $i = 0 To 4
+		DllStructSetData($tPt, 1, $aX[$i])
+		DllStructSetData($tPt, 2, $aY[$i])
+		If _WinAPI_GetAncestor(_WinAPI_WindowFromPoint($tPt), $GA_ROOT) <> $hGame Then Return False
+	Next
+	Return True
 EndFunc
 
 ; 0/1 rows of a box of a GDI+ bitmap: 1 where the pixel is the HUD numbers' yellow (R > 170, G > 150, B < 110).
